@@ -14,6 +14,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
+from tempfile import mkdtemp
 from datetime import datetime
 from typing import Dict, List
 import pandas as pd
@@ -1595,8 +1596,7 @@ def main():
         
         # Create timestamp-based subdirectory for this visualization run
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        run_dir = vis_dir / f"run_{timestamp}"
-        run_dir.mkdir(exist_ok=True)
+        run_dir = Path(mkdtemp(prefix=f"run_{timestamp}_", dir=vis_dir))
         logger.info(f"Created visualization directory: {run_dir}")
         
         # Create visualizer

@@ -3,6 +3,7 @@ import logging
 import json
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 from tool_environment import EnvironmentTool
 from tool_active_inference import ActiveInferenceTool
 
@@ -30,13 +31,13 @@ def setup_logging(log_dir: str = "logs"):
     
     # Create log filename with timestamp
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_file = log_dir / f"active_inference_demo_{timestamp}.json"
+    log_file = log_dir / f"active_inference_demo_{timestamp}_{uuid4().hex}.json"
     
     # Create JSON formatter
     json_formatter = JsonFormatter()
     
     # Set up file handler
-    file_handler = logging.FileHandler(log_file)
+    file_handler = logging.FileHandler(log_file, mode="x")
     file_handler.setFormatter(json_formatter)
     file_handler.setLevel(logging.INFO)
     
