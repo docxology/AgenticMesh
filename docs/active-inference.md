@@ -22,7 +22,8 @@ Run the driver from `active-inference/` so its working-directory-relative
 `logs/` destination matches the visualizer's script-relative search. The driver
 writes a timestamped newline-delimited JSON log. The visualizer selects the
 most recently modified demo log and writes PNGs under
-`visualizations/run_<TIMESTAMP>/`. These include belief evolution and phase
+`visualizations/run_<TIMESTAMP>_<SUFFIX>/`. Each invocation has a distinct output
+path, including runs started in the same second. The plots include belief evolution and phase
 space, policies, energy components, transition counts, exploration and action
 diagnostics, and a summary dashboard. Keep the committed January 2025 outputs
 when generating fresh examples.
