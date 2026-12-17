@@ -20,9 +20,16 @@ scores $C$. The preference term is the cross-entropy implemented in the
 repository. It omits the predicted observation entropy term that appears in
 a full Kullback–Leibler divergence.
 
-The habit vector $E$ initializes the policy prior. Each step combines the prior
-with a softmax of the negated action score, normalizes the updated prior, then
-combines it with the score again to form the sampled policy. The sampled
-action and the belief, score, and policy arrays are included in the return
-value. The default constructors configure the example. The adjacent YAML
-serves as example configuration for the separately callable utilities.
+The habit vector $E$ initializes the policy prior. The action likelihood is
+a softmax of the negated action score divided by a fixed temperature of $1.0$.
+The agent combines this likelihood with the previous prior in log space
+and normalizes the result. The updated prior mixes 99 percent of that
+distribution with 1 percent from a symmetric Dirichlet draw, using a
+concentration of 100 for each action. The agent multiplies this mixed prior
+by the softmax of the negated action score and normalizes again before
+sampling an action.
+
+The return value includes the sampled action and the belief, score, and
+policy arrays. The simulation uses constructor defaults. The companion
+YAML illustrates settings, while the standalone loader requires a different
+configuration structure.

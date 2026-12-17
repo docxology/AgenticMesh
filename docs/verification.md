@@ -49,7 +49,17 @@ counts to `output/reports/archived_demo.json`.
 ## Pinned Template render
 
 Set up [Template's pinned runtime](https://github.com/docxology/template/blob/87704feae0a4490ef7dad9c931d268e8c30273c2/docs/RUN_GUIDE.md).
-After staging the evidence above, run from the separate Template root:
+Before starting Template, stage the archive from the clean AgenticMesh
+source checkout that will be registered below. This step uses only Python's
+standard library and can run separately from the simulation checks.
+
+```bash
+python3 -B scripts/stage_manuscript_evidence.py
+test -s output/figures/archived-belief-evolution.png
+test -s output/figures/figure_registry.json
+```
+
+Run the two stages from the separate Template root:
 
 ```bash
 git switch --detach 87704feae0a4490ef7dad9c931d268e8c30273c2
