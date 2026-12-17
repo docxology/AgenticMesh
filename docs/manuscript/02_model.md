@@ -24,5 +24,5 @@ The habit vector $E$ initializes the policy prior. Each step combines the prior
 with a softmax of the negated action score, normalizes the updated prior, then
 combines it with the score again to form the sampled policy. The sampled
 action and the belief, score, and policy arrays are included in the return
-value. The default constructors configure the example. The adjacent YAML
-serves as example configuration for the separately callable utilities.
+value. The default constructors configure the example. The adjacent YAML illustrates possible settings. Its layout differs from
+the standalone utility loader's schema and the driver uses constructor defaults.
