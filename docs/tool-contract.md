@@ -35,7 +35,11 @@ class ToolReturnValueModel:
     properties: Optional[Dict[str, Any]] = None
 ```
 
-Because parameters and return values are declared rather than implied, an agent can inspect a tool before deciding to call it.
+Callers can inspect a tool’s declared parameters and return value before
+execution. `parameters()` returns metadata objects that describe the inputs.
+The abstract `execute` signature also annotates its dictionary values as
+`ToolParameterModel`. The concrete `MathTool.execute` instead expects the
+actual expression string under `expression`, as shown below.
 
 ## Arithmetic example
 
