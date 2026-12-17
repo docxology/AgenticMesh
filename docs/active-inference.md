@@ -38,12 +38,14 @@ when generating fresh examples.
 | [Visualizer](../active-inference/tool_actinf_visualization.py) | Reads recorded events and creates diagnostic plots |
 | [Utilities](../active-inference/active_inference_utils.py) | Matrix validation, normalization, and a standalone YAML loader |
 
-The default constructors supply the model used by the driver. The
-[example YAML](../active-inference/agent-active-inference.yaml) is illustrative.
-The driver and visualizer use their own defaults. The utility
-`load_configuration` requires top-level `model`, `visualization`, and `logging`
-sections and dimensions under `model.dimensions`. The checked-in example
-stores dimensions under `simulation.agent` and fails that loader's validation.
+The default simulation constructs the agent and environment directly, and the
+visualizer uses its own defaults. Neither reads the bundled
+[example YAML](../active-inference/agent-active-inference.yaml).
+
+The file parses as YAML. The standalone utility `load_configuration` then
+rejects it because the required top-level `model` section is missing. The
+example puts its dimensions under `simulation.agent`. The loader expects
+`model.dimensions` and the top-level `visualization` and `logging` sections.
 
 The [agent implementation](../active-inference/tool_active_inference.py)
 uses these runtime axes.
