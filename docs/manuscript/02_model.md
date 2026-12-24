@@ -14,22 +14,20 @@ negated score gives the posterior, with a small constant inside logarithms.
 
 For each prospective action, the code predicts a state distribution and
 projects it through $A$ to predict observations. The implemented action score
-subtracts predicted-minus-current state entropy from a preference cross-entropy.
-The preference distribution is obtained by normalizing the exponentiated
-scores $C$. The preference term is the cross-entropy implemented in the
-repository. It omits the predicted observation entropy term that appears in
-a full Kullback–Leibler divergence.
+subtracts predicted-minus-current state entropy from a preference KL
+divergence. The preference distribution is obtained by normalizing the
+exponentiated scores $C$. The preference term is the KL divergence between the
+predicted observation distribution and that preference distribution, with a
+small constant inside logarithms to keep zero-probability entries finite.
 
 The habit vector $E$ initializes the policy prior. The action likelihood is
 a softmax of the negated action score divided by a fixed temperature of $1.0$.
 The agent combines this likelihood with the previous prior in log space
-and normalizes the result. The updated prior mixes 99 percent of that
-distribution with 1 percent from a symmetric Dirichlet draw, using a
-concentration of 100 for each action. The agent multiplies this mixed prior
-by the softmax of the negated action score and normalizes again before
-sampling an action.
+and normalizes the result once to form the policy posterior, then samples an
+action from that posterior. The habit prior for the following step is updated
+from the posterior by mixing 99 percent of it with 1 percent from a symmetric
+Dirichlet draw, using a concentration of 100 for each action.
 
 The return value includes the sampled action and the belief, score, and
-policy arrays. The simulation uses constructor defaults. The companion
-YAML illustrates settings, while the standalone loader requires a different
-configuration structure.
+policy arrays. The simulation uses the bundled YAML configuration for the
+model matrices, preferences, initial beliefs, and initial habits.

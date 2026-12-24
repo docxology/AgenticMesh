@@ -50,7 +50,7 @@ class ToolComponent(ABC):
 
 
     @abstractmethod
-    async def execute(self, iid: str, parameters: Dict[str, models.ToolParameterModel]) -> Any:
+    async def execute(self, iid: str, parameters: Dict[str, Any]) -> Any:
         """
         Execute the tool's functionality with the provided parameters.
 

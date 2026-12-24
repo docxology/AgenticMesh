@@ -5,6 +5,7 @@ The following checks use a fixed arithmetic literal, one known observation in
 the synthetic model, and the committed archive.
 
 ```bash
+.venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python -m compileall -q models.py tool.py tool_component.py active-inference scripts
 .venv/bin/python scripts/stage_manuscript_evidence.py
 PYTHONPATH=active-inference .venv/bin/python - <<'PY'

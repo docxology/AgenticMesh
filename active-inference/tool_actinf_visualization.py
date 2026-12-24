@@ -10,6 +10,8 @@ import matplotlib
 matplotlib.use('Agg')
 
 import json
+import sys
+import argparse
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -327,7 +329,7 @@ class ActiveInferenceVisualizer:
             
         except Exception as e:
             logger.error(f"Error loading data: {str(e)}")
-            return []
+            raise
     
     def _extract_demo_data(self):
         """Extract relevant data from log entries with validation."""
@@ -1555,56 +1557,62 @@ class ActiveInferenceVisualizer:
             plt.close('all')
             return None
 
-def setup_directories() -> tuple[Path, Path]:
+def setup_directories(logs_dir: Path | None = None, vis_dir: Path | None = None) -> tuple[Path, Path]:
     """Set up the necessary directories for input and output."""
     # Get the current directory (where the script is located)
     current_dir = Path(__file__).parent
-    
+
     # Set up logs and visualizations directories
-    logs_dir = current_dir / 'logs'
-    vis_dir = current_dir / 'visualizations'
-    
+    logs_dir = Path(logs_dir) if logs_dir is not None else current_dir / 'logs'
+    vis_dir = Path(vis_dir) if vis_dir is not None else current_dir / 'visualizations'
+
     # Create directories if they don't exist
-    logs_dir.mkdir(exist_ok=True)
-    vis_dir.mkdir(exist_ok=True)
-    
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    vis_dir.mkdir(parents=True, exist_ok=True)
+
     return logs_dir, vis_dir
 
-def main():
+def main(argv: list[str] | None = None) -> int:
     """Main function to demonstrate visualization capabilities."""
+    parser = argparse.ArgumentParser(description="Generate Active Inference diagnostic plots.")
+    parser.add_argument("--logs-dir", type=Path, default=None, help="Directory containing simulation log files")
+    parser.add_argument("--vis-dir", type=Path, default=None, help="Directory for generated visualization runs")
+    args = parser.parse_args(argv)
+
+    exit_status = 0
     try:
         # Set up directories
-        logs_dir, vis_dir = setup_directories()
+        logs_dir, vis_dir = setup_directories(args.logs_dir, args.vis_dir)
         logger.info(f"Set up directories - logs: {logs_dir}, visualizations: {vis_dir}")
-        
+
         # Find all log files
         log_files = list(logs_dir.glob("active_inference_demo_*.json"))
         if not log_files:
             logger.error(f"No log files found in {logs_dir}")
-            return
-            
+            return 1
+
         # Sort by modification time and print available files
         log_files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
         logger.info("Available log files:")
         for i, f in enumerate(log_files):
             mtime = datetime.fromtimestamp(f.stat().st_mtime).strftime('%Y-%m-%d %H:%M:%S')
             logger.info(f"{i+1}. {f.name} (modified: {mtime})")
-            
+
         # Select most recent file
         latest_log = log_files[0]
         logger.info(f"\nProcessing most recent log file: {latest_log}")
-        
+
         # Create timestamp-based subdirectory for this visualization run
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         run_dir = Path(mkdtemp(prefix=f"run_{timestamp}_", dir=vis_dir))
         logger.info(f"Created visualization directory: {run_dir}")
-        
+
         # Create visualizer
         viz = ActiveInferenceVisualizer(latest_log)
-        
+
         # Generate and save all visualizations
         logger.info("Generating and saving visualizations...")
-        
+
         # Define visualization functions with their filenames
         files_to_generate = [
             ('belief_evolution.png', viz.plot_belief_evolution),
@@ -1617,13 +1625,13 @@ def main():
             ('exploration_exploitation.png', viz.plot_exploration_exploitation),
             ('action_selection_dynamics.png', viz.plot_action_selection_dynamics)
         ]
-        
+
         successful_plots = 0
         for filename, plot_func in files_to_generate:
             try:
                 filepath = run_dir / filename
                 fig = plot_func(run_dir)
-                
+
                 if fig is not None:
                     # Ensure the figure is properly saved
                     try:
@@ -1639,7 +1647,7 @@ def main():
                 logger.error(f"Error generating {filename}: {str(e)}")
             finally:
                 plt.close('all')  # Ensure all figures are closed
-        
+
         # Log summary
         total_plots = len(files_to_generate)
         logger.info(f"\nVisualization complete. Successfully generated {successful_plots}/{total_plots} plots.")
@@ -1647,11 +1655,19 @@ def main():
             logger.info(f"Visualization directory: {run_dir}")
         else:
             logger.warning("No plots were successfully generated.")
-        
+
+        if successful_plots < total_plots:
+            exit_status = 1
     except Exception as e:
         logger.error(f"Error in visualization process: {str(e)}")
+        exit_status = 1
     finally:
         plt.close('all')  # Ensure all figures are closed
 
+    return exit_status
+
 if __name__ == "__main__":
-    main() 
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

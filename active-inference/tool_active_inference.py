@@ -3,6 +3,8 @@ import sys
 import os
 import json
 from datetime import datetime
+from pathlib import Path
+from typing import Optional
 
 # Add parent directory to Python path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -16,6 +18,8 @@ import models
 from active_inference_utils import ActiveInferenceUtils
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("agent-active-inference.yaml")
 
 class ActiveInferenceTool(ToolComponent):
     """
@@ -37,79 +41,24 @@ class ActiveInferenceTool(ToolComponent):
         prev_action (int): Previously selected action
     """
 
-    def __init__(self):
-        # Initialize model parameters for three-state environment
-        self.n_states = 3  # Low, Medium, High
-        self.n_observations = 3  # Low, Medium, High observations
-        self.n_actions = 3  # Decrease, Stay, Increase
-        
+    def __init__(self, config_path: Optional[str] = None):
         self._tool_info = models.ToolInfoModel(
             name="tool.active_inference",
             purpose="Performs Active Inference for three-state environment",
             description="Implements Active Inference framework for belief updating and action selection in a three-state environment",
             module="tools.brodagroupsoftware.active_inference.tool"
         )
-        
+
         self._tool_parameters = {}
         self._load_parameters()
-        
-        # Initialize model matrices
-        # A matrix: Likelihood P(o|s) - probability of observations given states
-        self.A = np.array([
-            [0.8, 0.2, 0.0],  # P(o=Low|s)
-            [0.1, 0.8, 0.1],  # P(o=Medium|s)
-            [0.0, 0.2, 0.8]   # P(o=High|s)
-        ]).T  # Transpose to match expected shape
-        
-        # B matrix: Transition P(s'|s,a) - state transitions under actions
-        self.B = np.zeros((self.n_states, self.n_states, self.n_actions))
-        
-        # Decrease action
-        self.B[:,:,0] = np.array([
-            [0.8, 0.2, 0.0],  # From Low
-            [0.7, 0.3, 0.0],  # From Medium
-            [0.1, 0.8, 0.1]   # From High
-        ]).T
-        
-        # Stay action
-        self.B[:,:,1] = np.array([
-            [0.7, 0.3, 0.0],  # From Low
-            [0.2, 0.6, 0.2],  # From Medium
-            [0.0, 0.3, 0.7]   # From High
-        ]).T
-        
-        # Increase action
-        self.B[:,:,2] = np.array([
-            [0.1, 0.8, 0.1],  # From Low
-            [0.0, 0.3, 0.7],  # From Medium
-            [0.0, 0.2, 0.8]   # From High
-        ]).T
-        
-        # C matrix: Preferences over observations (slight preference for medium state)
-        self.C = np.array([0.1, 2.0, 0.1])
-        
-        # D matrix: Initial beliefs (start with uniform distribution)
-        self.D = np.ones(self.n_states) / self.n_states
-        
-        # E matrix: Habits/policy prior (initially uniform)
-        self.E = np.ones(self.n_actions) / self.n_actions
-        
-        # Initialize beliefs and history
-        self.beliefs = self.D.copy()
-        self.prev_action = None
-        self.policy_prior = self.E.copy()
-        
-        self.belief_history = [self.beliefs.copy()]
-        self.action_history = []
-        self.free_energy_history = []
-        self.policy_prior_history = [self.policy_prior.copy()]
-        
+
         # Action mapping
         self.action_mapping = ["Decrease", "Stay", "Increase"]
-        
-        # Initialize monitoring
-        self.metrics = ActiveInferenceUtils.setup_monitoring()
         self.monitoring_enabled = True
+
+        configuration_path = config_path or str(DEFAULT_CONFIG_PATH)
+        config = ActiveInferenceUtils.load_configuration(configuration_path)
+        self._initialize_model(ActiveInferenceUtils.parameters_from_configuration(config))
 
     def info(self) -> models.ToolInfoModel:
         """Return tool information."""
@@ -128,36 +77,49 @@ class ActiveInferenceTool(ToolComponent):
         required_params = ["n_states", "n_observations", "n_actions",
                          "likelihood_matrix", "transition_matrix",
                          "preferences", "initial_beliefs"]
-        
+
         # Check for required parameters
         for param in required_params:
             if param not in parameters:
                 raise ValueError(f"Missing required parameter: {param}")
-        
+
+        for dim in ("n_states", "n_observations", "n_actions"):
+            value = parameters[dim]
+            if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value <= 0:
+                raise ValueError(f"Invalid dimension for {dim}: {value}")
+
         # Validate probability distributions
         matrices = {
             "likelihood_matrix": (parameters["likelihood_matrix"], (parameters["n_observations"], parameters["n_states"])),
             "transition_matrix": (parameters["transition_matrix"], (parameters["n_states"], parameters["n_states"], parameters["n_actions"])),
             "preferences": (parameters["preferences"], (parameters["n_observations"],)),
             "initial_beliefs": (parameters["initial_beliefs"], (parameters["n_states"],)),
-            "habit_matrix": (parameters["habit_matrix"], (parameters["n_actions"],))
         }
-        
+        if parameters.get("habit_matrix") is not None:
+            matrices["habit_matrix"] = (parameters["habit_matrix"], (parameters["n_actions"],))
+
         for name, (matrix, shape) in matrices.items():
-            matrix = np.array(matrix)
+            matrix = np.asarray(matrix, dtype=float)
             if matrix.shape != shape:
                 raise ValueError(f"Invalid shape for {name}: expected {shape}, got {matrix.shape}")
-            
-            # Check for valid probability distributions
-            if name not in ["preferences", "habit_matrix"]:
-                if not np.allclose(matrix.sum(axis=0), 1.0, rtol=1e-5, atol=1e-8):
-                    axis_name = "observation" if name == "likelihood_matrix" else "first state"
-                    raise ValueError(f"{name} must contain valid probability distributions (sum to 1 along {axis_name} axis)")
-            
-            # Check for non-negative values
-            if name != "preferences":
-                if np.any(matrix < 0):
-                    raise ValueError(f"{name} contains negative values")
+
+            if not np.all(np.isfinite(matrix)):
+                raise ValueError(f"{name} contains non-finite values")
+
+            if name == "preferences":
+                continue
+
+            if np.any(matrix < 0):
+                raise ValueError(f"{name} contains negative values")
+
+            if name == "habit_matrix":
+                if matrix.sum() <= 0:
+                    raise ValueError("habit_matrix must have a positive sum")
+                continue
+
+            if not np.allclose(matrix.sum(axis=0), 1.0, rtol=1e-5, atol=1e-8):
+                axis_name = "observation" if name == "likelihood_matrix" else "first state"
+                raise ValueError(f"{name} must contain valid probability distributions (sum to 1 along {axis_name} axis)")
 
     def _load_parameters(self):
         """Load required parameters."""
@@ -185,10 +147,10 @@ class ActiveInferenceTool(ToolComponent):
         self.D = np.array(parameters["initial_beliefs"])
         
         # Initialize habit matrix (E) with uniform distribution if not provided
-        if "habit_matrix" in parameters:
-            self.E = np.array(parameters["habit_matrix"])
+        if parameters.get("habit_matrix") is not None:
+            self.E = np.asarray(parameters["habit_matrix"], dtype=float)
             # Normalize to ensure it sums to 1
-            self.E = self.E / (self.E.sum() + 1e-16)
+            self.E = self.E / self.E.sum()
         else:
             self.E = np.ones(self.n_actions) / self.n_actions
         
@@ -197,11 +159,12 @@ class ActiveInferenceTool(ToolComponent):
         self.policy_prior = self.E.copy()
         self.prev_action = None
         
-        # Reset history
+        # Reset history and monitoring metrics
         self.belief_history = [self.beliefs.copy()]
         self.action_history = []
         self.free_energy_history = []
         self.policy_prior_history = [self.policy_prior.copy()]
+        self.metrics = ActiveInferenceUtils.setup_monitoring()
 
     def _compute_free_energy(self, observation: int) -> np.ndarray:
         """
@@ -299,7 +262,9 @@ class ActiveInferenceTool(ToolComponent):
             # 2. Pragmatic Value (Preference Alignment)
             # KL divergence between expected observations and preferences
             normalized_pref = np.exp(self.C) / (np.exp(self.C).sum() + epsilon)
-            pragmatic_value = -(expected_obs * np.log(normalized_pref + epsilon)).sum()
+            pragmatic_value = np.sum(
+                expected_obs * (np.log(expected_obs + epsilon) - np.log(normalized_pref + epsilon))
+            )
             pragmatic_values[a] = pragmatic_value
             
             # Combine values (negative because we want to maximize epistemic value and minimize pragmatic cost)
@@ -311,29 +276,37 @@ class ActiveInferenceTool(ToolComponent):
         
         return G
 
-    def _update_policy_prior(self, G: np.ndarray):
-        """
-        Update policy prior (habits) based on expected free energy.
-        Uses Bayesian updating in log space for numerical stability.
-        
+    def _compute_policy_posterior(self, G: np.ndarray, policy_prior: np.ndarray) -> np.ndarray:
+        """Combine the habit prior with the action likelihood exactly once.
+
         Args:
             G: Expected free energy for each action
+            policy_prior: Habit distribution over actions before this step
+
+        Returns:
+            Normalized policy posterior over actions
         """
-        # Convert expected free energy to probability distribution (lower G = higher probability)
+        # Convert expected free energy to an action likelihood (lower G = higher probability)
         # Temperature parameter could be made configurable
         temperature = 1.0
         policy_likelihood = softmax(-G / temperature)
-        
-        # Update policy prior using Bayes rule (in log space for numerical stability)
-        log_posterior = np.log(policy_likelihood + 1e-16) + np.log(self.policy_prior + 1e-16)
-        
-        # Softmax for numerical stability and proper normalization
-        self.policy_prior = softmax(log_posterior)
-        
+
+        # Bayesian combination in log space for numerical stability
+        log_posterior = np.log(policy_prior + 1e-16) + np.log(policy_likelihood + 1e-16)
+        return softmax(log_posterior)
+
+    def _update_policy_prior(self, policy_posterior: np.ndarray):
+        """
+        Update policy prior (habits) from the policy posterior.
+        Uses Bayesian updating in log space for numerical stability.
+
+        Args:
+            policy_posterior: Policy posterior for the current action
+        """
         # Add small noise to prevent complete determinism (optional)
         noise = np.random.dirichlet(np.ones(self.n_actions) * 100)  # High concentration = small noise
-        self.policy_prior = 0.99 * self.policy_prior + 0.01 * noise
-        
+        self.policy_prior = 0.99 * policy_posterior + 0.01 * noise
+
         # Store in history
         self.policy_prior_history.append(self.policy_prior.copy())
 
@@ -341,7 +314,7 @@ class ActiveInferenceTool(ToolComponent):
         """
         Select action by minimizing expected free energy and updating habits.
         Samples action from policy posterior distribution.
-        
+
         Returns:
             Tuple containing:
             - Selected action index
@@ -351,21 +324,20 @@ class ActiveInferenceTool(ToolComponent):
         """
         # Compute expected free energy
         G = self._compute_expected_free_energy()
-        
+
         # Store policy prior before update
         policy_prior = self.policy_prior.copy()
-        
-        # Update policy prior (habits)
-        self._update_policy_prior(G)
-        
-        # Compute policy posterior (action probabilities)
-        policy_posterior = softmax(-G) * self.policy_prior
-        policy_posterior = policy_posterior / (policy_posterior.sum() + 1e-16)
-        
+
+        # Combine prior and action likelihood once to form the policy posterior
+        policy_posterior = self._compute_policy_posterior(G, policy_prior)
+
+        # Update habits from the posterior for the next step
+        self._update_policy_prior(policy_posterior)
+
         # Sample action from policy posterior
         action = int(np.random.choice(self.n_actions, p=policy_posterior))
         self.action_history.append(action)
-        
+
         return action, policy_posterior, G, policy_prior
 
     def get_history(self) -> Dict[str, Any]:

@@ -1,72 +1,43 @@
-agent:
+model:
   name: active-inference-simulation
-  purpose: |
-    Simulates interactions between an Active Inference agent and environment.
-    Provides:
-    1. Environment simulation with three discrete states
-    2. Active Inference agent interaction
-    3. Comprehensive logging and visualization
-    4. Performance analysis and monitoring
   description: |
-    A simulation tool that coordinates interaction between an Active Inference agent
-    and a simulated environment. Features include:
-    
-    - Environment: Three-state system (Low, Medium, High)
-    - Agent: Active Inference implementation with belief updating and action selection
-    - Logging: Detailed JSON logging of all interactions and metrics
-    - Visualization: Comprehensive analysis of agent behavior
-    
-    Ideal for:
-    - Testing Active Inference implementations
-    - Analyzing agent behavior
-    - Validating decision-making processes
-    - Generating visualization datasets
+    Discrete Active Inference model for a three-state environment
+    (Low, Medium, High) with Decrease, Stay, and Increase actions.
   version: "1.0.0"
 
-simulation:
-  environment:
-    states: ["Low", "Medium", "High"]
-    observations: ["Low", "Medium", "High"]
-    actions: ["Decrease", "Stay", "Increase"]
-    
-  agent:
-    # Initial model parameters
+  dimensions:
     n_states: 3
     n_observations: 3
     n_actions: 3
-    
-    # Observation model P(o|s)
-    likelihood_matrix:
-      shape: [3, 3]
-      values: [
-        [0.8, 0.2, 0.0],  # P(o=Low|s)
-        [0.1, 0.8, 0.1],  # P(o=Medium|s)
-        [0.0, 0.2, 0.8]   # P(o=High|s)
-      ]
-    
-    # Transition dynamics P(s'|s,a)
-    transition_matrices:
-      shape: [3, 3, 3]
-      decrease_action: [
-        [0.8, 0.2, 0.0],  # From Low
-        [0.7, 0.3, 0.0],  # From Medium
-        [0.1, 0.8, 0.1]   # From High
-      ]
-      stay_action: [
-        [0.7, 0.3, 0.0],  # From Low
-        [0.2, 0.6, 0.2],  # From Medium
-        [0.0, 0.3, 0.7]   # From High
-      ]
-      increase_action: [
-        [0.1, 0.8, 0.1],  # From Low
-        [0.0, 0.3, 0.7],  # From Medium
-        [0.0, 0.2, 0.8]   # From High
-      ]
-    
-    # Preferences and initial beliefs
-    preferences: [0.1, 2.0, 0.1]  # Preference for medium state
-    initial_beliefs: [0.333, 0.333, 0.333]  # Uniform initial distribution
-    initial_habits: [0.333, 0.333, 0.333]  # Uniform action preferences
+
+  # Observation model P(o|s), shape [n_observations, n_states].
+  # Each column over states sums to one.
+  likelihood_matrix:
+    - [0.8, 0.1, 0.0]
+    - [0.2, 0.8, 0.2]
+    - [0.0, 0.1, 0.8]
+
+  # One B[:, :, action] matrix per action, ordered Decrease, Stay, Increase.
+  # Rows index next states and columns index current states; each column
+  # sums to one.
+  transition_matrix:
+    - # Decrease
+      - [0.8, 0.7, 0.1]
+      - [0.2, 0.3, 0.8]
+      - [0.0, 0.0, 0.1]
+    - # Stay
+      - [0.7, 0.2, 0.0]
+      - [0.3, 0.6, 0.3]
+      - [0.0, 0.2, 0.7]
+    - # Increase
+      - [0.1, 0.0, 0.0]
+      - [0.8, 0.3, 0.2]
+      - [0.1, 0.7, 0.8]
+
+  # Observation preferences (preference for Medium) and initial beliefs
+  preferences: [0.1, 2.0, 0.1]
+  initial_beliefs: [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]
+  initial_habits: [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]
 
 logging:
   format: "json"
@@ -84,7 +55,7 @@ logging:
     - free_energy
     - policy
     - timing
-  
+
   metrics:
     - belief_history
     - action_history
@@ -104,12 +75,12 @@ visualization:
     - summary_dashboard
     - exploration_exploitation
     - action_selection_dynamics
-    
+
   styles:
     colors:
       states: ["#2ecc71", "#3498db", "#e74c3c"]  # Green, Blue, Red
       actions: ["#f1c40f", "#9b59b6", "#1abc9c"]  # Yellow, Purple, Turquoise
-    
+
     plot:
       dpi: 300
       fontsize: 12
@@ -117,8 +88,3 @@ visualization:
       labelsize: 14
       markersize: 6
       linewidth: 2
-
-execution:
-  max_steps: 100
-  save_history: true
-  async_visualization: true
