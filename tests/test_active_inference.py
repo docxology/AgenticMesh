@@ -1,3 +1,4 @@
+import asyncio
 import sys
 import unittest
 from pathlib import Path
@@ -133,6 +134,63 @@ class PragmaticValueTests(unittest.TestCase):
 
         agent._compute_expected_free_energy()
         self.assertTrue(np.all(np.isfinite(agent.metrics["pragmatic_values"][0])))
+
+
+class StateEnergyTests(unittest.TestCase):
+    def test_state_energy_is_negative_log_joint(self):
+        agent = ActiveInferenceTool()
+        observation = 1
+        energy = agent._compute_state_energy(observation)
+
+        expected = -np.log(agent.A[observation, :]) - np.log(agent.D)
+        np.testing.assert_allclose(energy, expected)
+        np.testing.assert_allclose(softmax(-energy), [1 / 6, 2 / 3, 1 / 6])
+
+    def test_execute_reports_state_energy_not_variational_free_energy(self):
+        agent = ActiveInferenceTool()
+        result = asyncio.run(agent.execute("test", {"observation": 1}))
+
+        self.assertIn("state_energy", result)
+        self.assertNotIn("variational_free_energy", result)
+        self.assertIn("state_energy_history", result["history"])
+        self.assertEqual(len(result["history"]["state_energy_history"]), 1)
+
+
+class StateEntropyChangeTests(unittest.TestCase):
+    def test_state_entropy_change_matches_entropy_difference(self):
+        agent = ActiveInferenceTool()
+        agent._compute_expected_free_energy()
+
+        expected = []
+        for action in range(agent.n_actions):
+            predicted = agent.B[:, :, action] @ agent.beliefs
+            predicted_entropy = -(predicted * np.log(predicted + 1e-16)).sum()
+            current_entropy = -(agent.beliefs * np.log(agent.beliefs + 1e-16)).sum()
+            expected.append(predicted_entropy - current_entropy)
+
+        np.testing.assert_allclose(
+            agent.metrics["state_entropy_change"][0], expected
+        )
+
+    def test_state_entropy_change_is_independent_of_observation_model(self):
+        agent = ActiveInferenceTool()
+        permuted = ActiveInferenceTool()
+        permuted.A = np.roll(permuted.A, 1, axis=0)
+
+        agent._compute_expected_free_energy()
+        permuted._compute_expected_free_energy()
+
+        np.testing.assert_allclose(
+            agent.metrics["state_entropy_change"][0],
+            permuted.metrics["state_entropy_change"][0],
+        )
+
+    def test_execute_reports_state_entropy_change(self):
+        agent = ActiveInferenceTool()
+        result = asyncio.run(agent.execute("test", {"observation": 1}))
+
+        self.assertIn("state_entropy_change", result)
+        self.assertNotIn("epistemic_values", result)
 
 
 class PolicyUpdateTests(unittest.TestCase):

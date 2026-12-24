@@ -10,6 +10,6 @@ trusted arithmetic and a discrete local simulation.
 | [Active Inference model](active-inference.md) | Setup, constructor defaults, simulation, and log-driven plots |
 | [Verification and manuscript build](verification.md) | Local checks, archived evidence, and the pinned renderer |
 | [Canonical manuscript](manuscript/README.md) | Source sections, citation metadata, and figure provenance |
-| [Backlog](backlog.md) | Open implementation issues |
+| [Backlog](backlog.md) | Canonical backlog and resolved review items |
 
 [Project overview](../README.md) · [Software citation](../CITATION.cff)

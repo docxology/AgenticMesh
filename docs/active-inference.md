@@ -28,7 +28,9 @@ most recently modified demo log and writes PNGs under
 path, including runs started in the same second. The plots include belief evolution and phase
 space, policies, energy components, transition counts, exploration and action
 diagnostics, and a summary dashboard. Keep the committed January 2025 outputs
-when generating fresh examples.
+when generating fresh examples; they are historical diagnostics from the
+pre-PR #17 model implementation (commit `625f131`), not output of the current
+code.
 
 Both command-line entry points exit with status 0 after a complete successful
 run and status 1 when a simulation fails, no log is found, a log cannot be
@@ -64,8 +66,13 @@ uses these runtime axes.
 The agent's parameter validator and `ActiveInferenceUtils.validate_matrices`
 both enforce the `B[next_state, current_state, action]` layout and the
 column-normalized likelihood matrix. The action score combines the preference
-KL divergence with predicted-minus-current state entropy. History records
-beliefs, actions, policy priors, and energy diagnostics for the toy model.
+KL divergence with predicted-minus-current state entropy. That entropy-change
+term is an exploration heuristic that does not use observation model `A`; it is
+not the mutual information `I(s;o|a)` (expected information gain). The
+per-state `state_energy` output is the negative log joint `-ln P(o|s) - ln P(s)`
+used for the exact Bayes belief update `softmax(-state_energy)`, not a scalar
+variational free energy. History records beliefs, actions, policy priors, state
+energies, and pragmatic values for the toy model.
 
 Use the [local verification](verification.md) for one controlled observation
 and the [manuscript](manuscript/README.md) for the interpretation and references.

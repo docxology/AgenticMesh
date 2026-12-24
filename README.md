@@ -8,8 +8,10 @@ Start with the [documentation index](docs/README.md) for local setup,
 tool contracts, the synthetic Active Inference model, and the
 [manuscript](docs/manuscript/README.md).
 
-The repository includes a dated synthetic run and diagnostic figures. The
-arithmetic example accepts trusted expressions, and the Active Inference
-demo acts within its local simulated environment.
+The repository includes a dated synthetic run and diagnostic figures from the
+January 2025 implementation (commit `625f131`), retained as historical
+diagnostics from before the PR #17 model fixes. The arithmetic example accepts
+trusted expressions, and the Active Inference demo acts within its local
+simulated environment.
 
 Cite the software using [CITATION.cff](CITATION.cff).

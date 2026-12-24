@@ -15,10 +15,13 @@ negated score gives the posterior, with a small constant inside logarithms.
 For each prospective action, the code predicts a state distribution and
 projects it through $A$ to predict observations. The implemented action score
 subtracts predicted-minus-current state entropy from a preference KL
-divergence. The preference distribution is obtained by normalizing the
-exponentiated scores $C$. The preference term is the KL divergence between the
-predicted observation distribution and that preference distribution, with a
-small constant inside logarithms to keep zero-probability entries finite.
+divergence. The entropy-change term is an exploration heuristic and does not
+use observation model $A$; it is not the mutual information $I(s;o\mid a)$
+(expected information gain). The preference distribution is obtained by
+normalizing the exponentiated scores $C$. The preference term is the KL
+divergence between the predicted observation distribution and that preference
+distribution, with a small constant inside logarithms to keep zero-probability
+entries finite.
 
 The habit vector $E$ initializes the policy prior. The action likelihood is
 a softmax of the negated action score divided by a fixed temperature of $1.0$.

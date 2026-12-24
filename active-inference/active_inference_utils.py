@@ -161,20 +161,20 @@ class ActiveInferenceUtils:
             Dict containing empty lists for tracking various metrics:
             - belief_history: List of belief states over time
             - action_history: List of selected actions
-            - free_energy_history: List of free energy values
+            - state_energy_history: List of mean negative log-joint scores
             - policy_prior_history: List of policy priors
             - observation_history: List of observations
             - state_history: List of true states (if available)
-            - epistemic_values: List of epistemic values for each action
+            - state_entropy_change: List of predicted-minus-current state entropy values
             - pragmatic_values: List of pragmatic values for each action
         """
         return {
             'belief_history': [],
             'action_history': [],
-            'free_energy_history': [],
+            'state_energy_history': [],
             'policy_prior_history': [],
             'observation_history': [],
             'state_history': [],
-            'epistemic_values': [],
+            'state_entropy_change': [],
             'pragmatic_values': []
         }

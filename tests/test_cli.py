@@ -78,6 +78,31 @@ class VisualizationCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
+    def test_short_simulation_runs_visualize_all_plots(self):
+        for n_steps in (1, 2, 9):
+            with self.subTest(n_steps=n_steps):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    logs_dir = Path(tmpdir) / "logs"
+                    vis_dir = Path(tmpdir) / "vis"
+                    sim_code = (
+                        "import tool_simulation_active_inference as sim\n"
+                        f"raise SystemExit(sim.main({str(logs_dir)!r}, "
+                        f"n_steps={n_steps}))\n"
+                    )
+                    sim_result = run_process(["-c", sim_code], cwd=ACTIVE_INFERENCE)
+                    self.assertEqual(sim_result.returncode, 0, sim_result.stderr)
+
+                    result = run_process([
+                        str(VISUALIZER),
+                        "--logs-dir", str(logs_dir),
+                        "--vis-dir", str(vis_dir),
+                    ])
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    run_dirs = list(vis_dir.glob("run_*"))
+                    self.assertEqual(len(run_dirs), 1)
+                    self.assertEqual(len(list(run_dirs[0].glob("*.png"))), 9)
+
+
 class SimulationCliTests(unittest.TestCase):
     def test_successful_simulation_exits_zero(self):
         with tempfile.TemporaryDirectory() as tmpdir:
