@@ -13,6 +13,11 @@ PLOT = (
 )
 FIGURE = "archived-belief-evolution.png"
 ALT = "Line plots of Low, Medium, and High belief probabilities over the archived run."
+ARCHIVE_COMMIT = "625f13192100dfffd5521879d25ca9ef2cbde100"
+ARCHIVE_NOTE = (
+    "Historical diagnostic produced by the January 2025 implementation at "
+    "commit 625f131, before the PR #17 model fixes in commit 1ccf968."
+)
 
 
 def main() -> None:
@@ -33,7 +38,10 @@ def main() -> None:
                 "label": "fig:archived-belief-evolution",
                 "filename": FIGURE,
                 "alt_text": ALT,
-                "caption": "Belief evolution in the archived January 2025 simulation.",
+                "caption": (
+                    "Belief evolution in the historical January 2025 simulation "
+                    "(pre-PR #17 implementation)."
+                ),
                 "generated_by": "scripts/stage_manuscript_evidence.py",
             }
         ],
@@ -48,6 +56,9 @@ def main() -> None:
         "plot_sha256": hashlib.sha256((ROOT / PLOT).read_bytes()).hexdigest(),
         "agent_steps": sum(row.get("event") == "agent_step" for row in rows),
         "environment_steps": sum(row.get("event") == "environment_step" for row in rows),
+        "generated_by_commit": ARCHIVE_COMMIT,
+        "historical": True,
+        "provenance": ARCHIVE_NOTE,
     }
     (reports / "archived_demo.json").write_text(
         json.dumps(evidence, indent=2) + "\n", encoding="utf-8"

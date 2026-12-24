@@ -52,16 +52,17 @@ logging:
     - observation
     - action
     - beliefs
-    - free_energy
+    - state_energy
+    - expected_free_energy
     - policy
     - timing
 
   metrics:
     - belief_history
     - action_history
-    - free_energy_history
+    - state_energy_history
     - policy_prior_history
-    - epistemic_values
+    - state_entropy_change
     - pragmatic_values
 
 visualization:

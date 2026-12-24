@@ -24,8 +24,9 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().with_name("agent-active-inference
 class ActiveInferenceTool(ToolComponent):
     """
     Active Inference POMDP tool for action-perception cycles in discrete time and state spaces.
-    Implements free energy minimization for belief updating and action selection.
-    
+    Performs exact Bayesian belief updating via softmax(-state_energy) and
+    expected-free-energy action selection.
+
     The implementation follows the mathematical framework from:
     Friston, K., et al. (2017). Active Inference: A Process Theory. Neural Computation, 29(1), 1-49.
     
@@ -162,30 +163,32 @@ class ActiveInferenceTool(ToolComponent):
         # Reset history and monitoring metrics
         self.belief_history = [self.beliefs.copy()]
         self.action_history = []
-        self.free_energy_history = []
+        self.state_energy_history = []
         self.policy_prior_history = [self.policy_prior.copy()]
         self.metrics = ActiveInferenceUtils.setup_monitoring()
 
-    def _compute_free_energy(self, observation: int) -> np.ndarray:
+    def _compute_state_energy(self, observation: int) -> np.ndarray:
         """
-        Compute variational free energy (F) for belief updating.
+        Compute the per-state energy score used for belief updating.
         
-        The variational free energy F is defined as:
-        F = -ln P(o|s) - ln P(s)
+        The score is the negative log joint:
+        energy(s) = -ln P(o|s) - ln P(s)
         where:
-        - F is the variational free energy to be minimized
         - P(o|s) is the likelihood from matrix A
         - P(s) is the prior from previous beliefs or initial beliefs D
+        
+        This per-state score is not the scalar variational free energy.
+        A softmax over the negated score produces the exact Bayes posterior.
         
         Args:
             observation: Current observation index
             
         Returns:
-            F: Variational free energy for each possible state
+            energy: Negative log-joint score for each possible state
         """
         # Compute likelihood term: -ln P(o|s)
         log_likelihood = np.log(self.A[observation, :] + 1e-16)
-        F_likelihood = -log_likelihood  # Negative log likelihood
+        energy_likelihood = -log_likelihood  # Negative log likelihood
         
         # Compute prior term: -ln P(s)
         if self.prev_action is not None:
@@ -193,55 +196,59 @@ class ActiveInferenceTool(ToolComponent):
             log_prior = np.log(prior + 1e-16)
         else:
             log_prior = np.log(self.D + 1e-16)
-        F_prior = -log_prior  # Negative log prior
+        energy_prior = -log_prior  # Negative log prior
             
-        # Total variational free energy
-        F = F_likelihood + F_prior
+        # Total state energy score
+        energy = energy_likelihood + energy_prior
         
         # Log for monitoring
-        logger.debug(f"F_likelihood: {F_likelihood.mean():.4f}, F_prior: {F_prior.mean():.4f}, Total F: {F.mean():.4f}")
+        logger.debug(
+            f"Energy likelihood: {energy_likelihood.mean():.4f}, "
+            f"Energy prior: {energy_prior.mean():.4f}, "
+            f"Total energy: {energy.mean():.4f}"
+        )
         
-        return F
+        return energy
 
     def _update_beliefs(self, observation: int):
         """
-        Update beliefs by minimizing variational free energy F.
+        Update beliefs with the exact Bayes posterior from the state energy score.
         
-        Uses softmax to convert free energy F to posterior probabilities:
-        P(s|o) ∝ exp(-F)
+        Uses a softmax over the negative score:
+        P(s|o) ∝ exp(-energy(s))
         """
         # Store prior beliefs before update
         belief_prior = self.beliefs.copy()
         
-        # Compute free energy and update beliefs
-        F = self._compute_free_energy(observation)
-        self.beliefs = softmax(-F)  # Minimize F through softmax (posterior)
+        # Compute the state energy score and update beliefs
+        energy = self._compute_state_energy(observation)
+        self.beliefs = softmax(-energy)  # Bayes posterior
         
         # Store history
         self.belief_history.append(self.beliefs.copy())
-        self.free_energy_history.append(float(F.mean()))
+        self.state_energy_history.append(float(energy.mean()))
         
-        return belief_prior, F
+        return belief_prior, energy
 
     def _compute_expected_free_energy(self) -> np.ndarray:
         """
-        Compute expected free energy for action selection.
+        Compute the expected-free-energy action score.
         
-        The expected free energy (G) combines:
-        G = Epistemic Value + Pragmatic Value
+        The implemented score combines:
+        G = -state_entropy_change + pragmatic_value
         where:
-        1. Epistemic Value: Expected information gain about hidden states
-           - Measures how much uncertainty about states would be resolved
-           - Drives exploration and information-seeking behavior
-        2. Pragmatic Value: Expected alignment with preferences
-           - Measures how well expected observations match preferences
-           - Drives goal-directed behavior
+        1. State entropy change: predicted state entropy minus current state
+           entropy. This is an exploration heuristic that does not use the
+           observation model A; it is not the mutual information I(s;o|a)
+           (expected information gain).
+        2. Pragmatic value: KL divergence between the predicted observation
+           distribution and the normalized preference distribution.
         
         Returns:
             Expected free energy for each possible action
         """
         G = np.zeros(self.n_actions)
-        epistemic_values = np.zeros(self.n_actions)
+        state_entropy_change = np.zeros(self.n_actions)
         pragmatic_values = np.zeros(self.n_actions)
         epsilon = 1e-16  # Numerical stability constant
         
@@ -252,12 +259,11 @@ class ActiveInferenceTool(ToolComponent):
             # Expected observations
             expected_obs = self.A @ predicted_states
             
-            # 1. Epistemic Value (Expected Information Gain)
-            # Compute state entropy difference
+            # 1. State entropy change (exploration heuristic; not information gain)
             predicted_state_entropy = -(predicted_states * np.log(predicted_states + epsilon)).sum()
             current_entropy = -(self.beliefs * np.log(self.beliefs + epsilon)).sum()
-            epistemic_value = predicted_state_entropy - current_entropy
-            epistemic_values[a] = epistemic_value
+            entropy_change = predicted_state_entropy - current_entropy
+            state_entropy_change[a] = entropy_change
             
             # 2. Pragmatic Value (Preference Alignment)
             # KL divergence between expected observations and preferences
@@ -267,11 +273,11 @@ class ActiveInferenceTool(ToolComponent):
             )
             pragmatic_values[a] = pragmatic_value
             
-            # Combine values (negative because we want to maximize epistemic value and minimize pragmatic cost)
-            G[a] = -epistemic_value + pragmatic_value
+            # Combine values (subtract the entropy-change heuristic, add pragmatic cost)
+            G[a] = -entropy_change + pragmatic_value
         
         # Store values for logging
-        self.metrics['epistemic_values'].append(epistemic_values.tolist())
+        self.metrics['state_entropy_change'].append(state_entropy_change.tolist())
         self.metrics['pragmatic_values'].append(pragmatic_values.tolist())
         
         return G
@@ -342,7 +348,7 @@ class ActiveInferenceTool(ToolComponent):
 
     def get_history(self) -> Dict[str, Any]:
         """
-        Get the history of beliefs, actions, free energies, and policy priors.
+        Get the history of beliefs, actions, state energies, and policy priors.
         
         Returns:
             Dictionary containing historical data
@@ -350,7 +356,7 @@ class ActiveInferenceTool(ToolComponent):
         return {
             "belief_history": [b.tolist() for b in self.belief_history],
             "action_history": self.action_history,
-            "free_energy_history": self.free_energy_history,
+            "state_energy_history": self.state_energy_history,
             "policy_prior_history": [p.tolist() for p in self.policy_prior_history]
         }
 
@@ -358,15 +364,16 @@ class ActiveInferenceTool(ToolComponent):
         """Define return value structure."""
         return models.ToolReturnValueModel(
             type="dict",
-            description="Returns beliefs, selected action, and history",
+            description="Returns beliefs, selected action, state energy, and history",
             properties={
                 "beliefs": {"type": "array", "description": "Current belief distribution over states"},
                 "selected_action": {"type": "integer", "description": "Selected action index"},
+                "state_energy": {"type": "array", "description": "Per-state negative log-joint score"},
                 "expected_free_energy": {"type": "array", "description": "Expected free energy for each action"},
                 "policy_prior": {"type": "array", "description": "Current policy prior distribution"},
                 "history": {
                     "type": "object",
-                    "description": "Historical data of beliefs, actions, free energies, and policy priors"
+                    "description": "Historical data of beliefs, actions, state energies, and policy priors"
                 }
             }
         )
@@ -379,15 +386,18 @@ class ActiveInferenceTool(ToolComponent):
                 raise ValueError(f"Invalid observation index: {observation}")
             
             # Update beliefs and get intermediate values
-            belief_prior, F = self._update_beliefs(observation)
+            belief_prior, state_energy = self._update_beliefs(observation)
             belief_posterior = self.beliefs.copy()
             
             # Select action and get intermediate values
             action, policy_posterior, G, policy_prior = self._select_action()
             self.prev_action = action
             
-            # Get the latest epistemic and pragmatic values
-            latest_epistemic = self.metrics['epistemic_values'][-1] if self.metrics['epistemic_values'] else None
+            # Get the latest entropy-change and pragmatic values
+            latest_entropy_change = (
+                self.metrics['state_entropy_change'][-1]
+                if self.metrics['state_entropy_change'] else None
+            )
             latest_pragmatic = self.metrics['pragmatic_values'][-1] if self.metrics['pragmatic_values'] else None
             
             # Prepare detailed output
@@ -395,11 +405,11 @@ class ActiveInferenceTool(ToolComponent):
                 "observation": observation,
                 "belief_prior": belief_prior.tolist(),
                 "belief_posterior": belief_posterior.tolist(),
-                "variational_free_energy": F.tolist(),
+                "state_energy": state_energy.tolist(),
                 "policy_prior": policy_prior.tolist(),
                 "policy_posterior": policy_posterior.tolist(),
                 "expected_free_energy": G.tolist(),
-                "epistemic_values": latest_epistemic,
+                "state_entropy_change": latest_entropy_change,
                 "pragmatic_values": latest_pragmatic,
                 "selected_action": int(action),
                 "selected_action_name": self.action_mapping[action],
@@ -415,11 +425,14 @@ class ActiveInferenceTool(ToolComponent):
                 "observation": observation,
                 "belief_prior": [f"{p:.3f}" for p in belief_prior],
                 "belief_posterior": [f"{p:.3f}" for p in belief_posterior],
-                "variational_free_energy": [f"{f:.3f}" for f in F],
+                "state_energy": [f"{e:.3f}" for e in state_energy],
                 "policy_prior": [f"{p:.3f}" for p in policy_prior],
                 "policy_posterior": [f"{p:.3f}" for p in policy_posterior],
                 "expected_free_energy": [f"{g:.3f}" for g in G],
-                "epistemic_values": [f"{e:.3f}" for e in latest_epistemic] if latest_epistemic else None,
+                "state_entropy_change": (
+                    [f"{e:.3f}" for e in latest_entropy_change]
+                    if latest_entropy_change else None
+                ),
                 "pragmatic_values": [f"{p:.3f}" for p in latest_pragmatic] if latest_pragmatic else None,
                 "selected_action": self.action_mapping[action]
             }

@@ -49,7 +49,7 @@ class ActiveInferenceVisualizer:
         self.state_colors = ['#2ecc71', '#3498db', '#e74c3c']  # Green, Blue, Red
         self.action_colors = ['#f1c40f', '#9b59b6', '#1abc9c']  # Yellow, Purple, Turquoise
         self.analysis_colors = {
-            'epistemic': '#3498db',    # Blue
+            'state_entropy_change': '#3498db',    # Blue
             'pragmatic': '#e74c3c',    # Red
             'combined': '#2ecc71',     # Green
             'confidence': '#f1c40f',   # Yellow
@@ -158,13 +158,19 @@ class ActiveInferenceVisualizer:
                 logger.debug(f"Invalid component type: {component}")
                 return False
                 
+            # Normalize the historical January 2025 log keys to current names
+            if "variational_free_energy" in entry and "state_energy" not in entry:
+                entry["state_energy"] = entry.pop("variational_free_energy")
+            if "epistemic_values" in entry and "state_entropy_change" not in entry:
+                entry["state_entropy_change"] = entry.pop("epistemic_values")
+
             # Required fields with their expected types
             required_fields = {
                 "belief_prior": (list, np.ndarray, str),
                 "belief_posterior": (list, np.ndarray, str),
                 "policy_prior": (list, np.ndarray, str),
                 "policy_posterior": (list, np.ndarray, str),
-                "variational_free_energy": (list, np.ndarray, str),
+                "state_energy": (list, np.ndarray, str),
                 "expected_free_energy": (list, np.ndarray, str)
             }
             
@@ -172,7 +178,7 @@ class ActiveInferenceVisualizer:
             optional_fields = {
                 "selected_action": (int, np.integer, float, np.floating, str),
                 "observation": (int, np.integer, float, np.floating, str),
-                "epistemic_values": (list, np.ndarray, str),
+                "state_entropy_change": (list, np.ndarray, str),
                 "pragmatic_values": (list, np.ndarray, str),
                 "timestamp": (str, float, int)
             }
@@ -221,8 +227,8 @@ class ActiveInferenceVisualizer:
             
             # Validate array lengths match expected dimensions
             belief_len = len(entry["belief_prior"])
-            if not all(len(entry[k]) == belief_len for k in ["belief_posterior", "variational_free_energy"]):
-                logger.debug("Inconsistent belief/VFE array lengths")
+            if not all(len(entry[k]) == belief_len for k in ["belief_posterior", "state_energy"]):
+                logger.debug("Inconsistent belief/state-energy array lengths")
                 return False
                 
             policy_len = len(entry["policy_prior"])
@@ -231,8 +237,8 @@ class ActiveInferenceVisualizer:
                 return False
                 
             # If value components exist, check their lengths
-            if "epistemic_values" in entry and "pragmatic_values" in entry:
-                if len(entry["epistemic_values"]) != policy_len or len(entry["pragmatic_values"]) != policy_len:
+            if "state_entropy_change" in entry and "pragmatic_values" in entry:
+                if len(entry["state_entropy_change"]) != policy_len or len(entry["pragmatic_values"]) != policy_len:
                     logger.debug("Inconsistent value component array lengths")
                     return False
             
@@ -280,8 +286,8 @@ class ActiveInferenceVisualizer:
                                     # Convert string values to numeric
                                     for key in ['belief_prior', 'belief_posterior', 
                                               'policy_prior', 'policy_posterior',
-                                              'variational_free_energy', 'expected_free_energy',
-                                              'epistemic_values', 'pragmatic_values']:
+                                              'state_energy', 'expected_free_energy',
+                                              'state_entropy_change', 'pragmatic_values']:
                                         if key in inner_entry:
                                             inner_entry[key] = [float(x) for x in inner_entry[key]]
                                     
@@ -339,10 +345,11 @@ class ActiveInferenceVisualizer:
             beliefs = []
             policy_priors = []
             policy_posteriors = []
-            free_energies = []
+            state_energies = []
+            expected_free_energies = []
             actions = []
             observations = []
-            epistemic_values = []
+            state_entropy_change = []
             pragmatic_values = []
             
             # Track valid entries for consistent data
@@ -374,20 +381,18 @@ class ActiveInferenceVisualizer:
                     policy_priors.append(policy_prior)
                     policy_posteriors.append(policy_posterior)
                     
-                    # Extract and validate free energies
-                    vfe = np.array(entry.get("variational_free_energy", [0.0, 0.0, 0.0]), dtype=float)
+                    # Extract and validate state energy and expected free energy
+                    state_energy = np.array(entry.get("state_energy", [0.0, 0.0, 0.0]), dtype=float)
                     efe = np.array(entry.get("expected_free_energy", [0.0, 0.0, 0.0]), dtype=float)
-                    
-                    free_energies.append({
-                        "variational": vfe,
-                        "expected": efe
-                    })
-                    
+
+                    state_energies.append(state_energy)
+                    expected_free_energies.append(efe)
+
                     # Extract and validate value components
-                    ep_vals = np.array(entry.get("epistemic_values", [0.0, 0.0, 0.0]), dtype=float)
+                    entropy_change = np.array(entry.get("state_entropy_change", [0.0, 0.0, 0.0]), dtype=float)
                     pr_vals = np.array(entry.get("pragmatic_values", [0.0, 0.0, 0.0]), dtype=float)
-                    
-                    epistemic_values.append(ep_vals)
+
+                    state_entropy_change.append(entropy_change)
                     pragmatic_values.append(pr_vals)
                     
                     # Extract and validate action/observation
@@ -413,10 +418,11 @@ class ActiveInferenceVisualizer:
                     "beliefs": [],
                     "policy_priors": np.array([]),
                     "policy_posteriors": np.array([]),
-                    "free_energies": [],
+                    "state_energies": np.array([]),
+                    "expected_free_energies": np.array([]),
                     "actions": np.array([]),
                     "observations": np.array([]),
-                    "epistemic_values": np.array([]),
+                    "state_entropy_change": np.array([]),
                     "pragmatic_values": np.array([])
                 }
             
@@ -426,10 +432,11 @@ class ActiveInferenceVisualizer:
                 "beliefs": beliefs,
                 "policy_priors": np.array(policy_priors),
                 "policy_posteriors": np.array(policy_posteriors),
-                "free_energies": free_energies,
+                "state_energies": np.array(state_energies),
+                "expected_free_energies": np.array(expected_free_energies),
                 "actions": np.array(actions),
                 "observations": np.array(observations),
-                "epistemic_values": np.array(epistemic_values),
+                "state_entropy_change": np.array(state_entropy_change),
                 "pragmatic_values": np.array(pragmatic_values)
             }
             
@@ -447,10 +454,11 @@ class ActiveInferenceVisualizer:
                 "beliefs": [],
                 "policy_priors": np.array([]),
                 "policy_posteriors": np.array([]),
-                "free_energies": [],
+                "state_energies": np.array([]),
+                "expected_free_energies": np.array([]),
                 "actions": np.array([]),
                 "observations": np.array([]),
-                "epistemic_values": np.array([]),
+                "state_entropy_change": np.array([]),
                 "pragmatic_values": np.array([])
             }
     
@@ -657,11 +665,12 @@ class ActiveInferenceVisualizer:
             return None
 
     def plot_free_energy_components(self, save_dir: Path = None):
-        """Plot detailed free energy analysis with enhanced visualizations."""
+        """Plot detailed state energy and expected free energy diagnostics."""
         try:
             data = self._extract_demo_data()
             steps = data["steps"]
-            free_energies = data["free_energies"]
+            state_energies = data["state_energies"]
+            expected_free_energies = data["expected_free_energies"]
             
             if len(steps) == 0:
                 logger.warning("No time steps found in data")
@@ -674,22 +683,22 @@ class ActiveInferenceVisualizer:
             state_colors = ['#2ecc71', '#3498db', '#e74c3c']  # Green, Blue, Red
             action_colors = ['#f1c40f', '#9b59b6', '#1abc9c']  # Yellow, Purple, Turquoise
             
-            # 1. Variational Free Energy by State
+            # 1. State Energy by State
             ax1 = fig.add_subplot(gs[0, 0])
-            vfe = np.array([fe["variational"] for fe in free_energies])
-            for i in range(vfe.shape[1]):
-                ax1.plot(steps, vfe[:, i], 
+            state_energy = np.asarray(state_energies)
+            for i in range(state_energy.shape[1]):
+                ax1.plot(steps, state_energy[:, i], 
                         label=f'State {["Low", "Medium", "High"][i]}', 
                         color=state_colors[i],
                         marker='o', markersize=4, linewidth=2)
-            ax1.set_title('Variational Free Energy by State', pad=20, fontweight='bold')
+            ax1.set_title('State Energy by State', pad=20, fontweight='bold')
             ax1.set_xlabel('Time Step')
-            ax1.set_ylabel('Free Energy')
+            ax1.set_ylabel('State Energy (-ln joint)')
             ax1.legend(title='States', title_fontsize=12)
             
             # 2. Expected Free Energy by Action
             ax2 = fig.add_subplot(gs[0, 1])
-            efe = np.array([fe["expected"] for fe in free_energies])
+            efe = np.asarray(expected_free_energies)
             for i in range(efe.shape[1]):
                 ax2.plot(steps, efe[:, i], 
                         label=f'Action {["Decrease", "Stay", "Increase"][i]}', 
@@ -697,37 +706,37 @@ class ActiveInferenceVisualizer:
                         marker='o', markersize=4, linewidth=2)
             ax2.set_title('Expected Free Energy by Action', pad=20, fontweight='bold')
             ax2.set_xlabel('Time Step')
-            ax2.set_ylabel('Free Energy')
+            ax2.set_ylabel('Expected Free Energy')
             ax2.legend(title='Actions', title_fontsize=12)
             
-            # 3. Cumulative Free Energy Components
+            # 3. Cumulative Energy Components
             ax3 = fig.add_subplot(gs[1, 0])
-            cum_vfe = np.cumsum(vfe.mean(axis=1))
+            cum_state_energy = np.cumsum(state_energy.mean(axis=1))
             cum_efe = np.cumsum(efe.mean(axis=1))
-            ax3.plot(steps, cum_vfe, '-', color='blue', linewidth=2, label='Cumulative VFE')
+            ax3.plot(steps, cum_state_energy, '-', color='blue', linewidth=2, label='Cumulative State Energy')
             ax3.plot(steps, cum_efe, '-', color='red', linewidth=2, label='Cumulative EFE')
-            ax3.set_title('Cumulative Free Energy Components', pad=20, fontweight='bold')
+            ax3.set_title('Cumulative Energy Components', pad=20, fontweight='bold')
             ax3.set_xlabel('Time Step')
-            ax3.set_ylabel('Cumulative Free Energy')
+            ax3.set_ylabel('Cumulative Energy')
             ax3.legend(title='Components', title_fontsize=12)
             
-            # 4. Free Energy Differences
+            # 4. Energy Differences
             ax4 = fig.add_subplot(gs[1, 1])
-            vfe_diff = np.diff(vfe.mean(axis=1))
+            state_energy_diff = np.diff(state_energy.mean(axis=1))
             efe_diff = np.diff(efe.mean(axis=1))
-            ax4.plot(steps[1:], vfe_diff, '-', color='blue', label='VFE Change')
+            ax4.plot(steps[1:], state_energy_diff, '-', color='blue', label='State Energy Change')
             ax4.plot(steps[1:], efe_diff, '-', color='red', label='EFE Change')
             ax4.axhline(y=0, color='black', linestyle='--', alpha=0.3)
-            ax4.set_title('Free Energy Changes Between Steps', pad=20, fontweight='bold')
+            ax4.set_title('Energy Changes Between Steps', pad=20, fontweight='bold')
             ax4.set_xlabel('Time Step')
-            ax4.set_ylabel('Free Energy Difference')
+            ax4.set_ylabel('Energy Difference')
             ax4.legend(title='Components', title_fontsize=12)
             
-            # 5. Free Energy Distribution
+            # 5. Energy Distribution
             ax5 = fig.add_subplot(gs[2, 0])
             # Create violin plot with fixed x-axis
-            positions = [0, 1]  # Fixed positions for VFE and EFE
-            violins = ax5.violinplot([vfe.flatten(), efe.flatten()], positions=positions)
+            positions = [0, 1]  # Fixed positions for state energy and EFE
+            violins = ax5.violinplot([state_energy.flatten(), efe.flatten()], positions=positions)
             
             # Set colors for violin plots
             for pc in violins['bodies']:
@@ -736,42 +745,42 @@ class ActiveInferenceVisualizer:
             
             # Customize violin plot appearance
             ax5.set_xticks(positions)
-            ax5.set_xticklabels(['VFE', 'EFE'])
-            ax5.set_title('Free Energy Distribution', pad=20, fontweight='bold')
-            ax5.set_ylabel('Free Energy Value')
+            ax5.set_xticklabels(['State Energy', 'EFE'])
+            ax5.set_title('Energy Distribution', pad=20, fontweight='bold')
+            ax5.set_ylabel('Energy Value')
             
-            # 6. Free Energy Correlation
+            # 6. Energy Correlation
             ax6 = fig.add_subplot(gs[2, 1])
-            vfe_mean = vfe.mean(axis=1)
+            state_energy_mean = state_energy.mean(axis=1)
             efe_mean = efe.mean(axis=1)
-            scatter = ax6.scatter(vfe_mean, efe_mean, alpha=0.6, c=steps, cmap='viridis')
-            ax6.set_xlabel('Mean VFE')
+            scatter = ax6.scatter(state_energy_mean, efe_mean, alpha=0.6, c=steps, cmap='viridis')
+            ax6.set_xlabel('Mean State Energy')
             ax6.set_ylabel('Mean EFE')
-            ax6.set_title('VFE vs EFE Correlation', pad=20, fontweight='bold')
+            ax6.set_title('State Energy vs EFE Correlation', pad=20, fontweight='bold')
             plt.colorbar(scatter, ax=ax6, label='Time Step')
             
-            # 7. Average Free Energy Components
+            # 7. Average Energy Components
             ax7 = fig.add_subplot(gs[3, :])
             x = np.arange(3)
             width = 0.35
             
             # Compute means and standard errors
-            vfe_mean = vfe.mean(axis=0)
-            vfe_sem = vfe.std(axis=0) / np.sqrt(len(steps))
+            state_energy_mean = state_energy.mean(axis=0)
+            state_energy_sem = state_energy.std(axis=0) / np.sqrt(len(steps))
             efe_mean = efe.mean(axis=0)
             efe_sem = efe.std(axis=0) / np.sqrt(len(steps))
             
             # Plot bars with error bars
-            ax7.bar(x - width/2, vfe_mean, width, yerr=vfe_sem, 
-                   label='Avg VFE', color='blue', alpha=0.6, capsize=5)
+            ax7.bar(x - width/2, state_energy_mean, width, yerr=state_energy_sem, 
+                   label='Avg State Energy', color='blue', alpha=0.6, capsize=5)
             ax7.bar(x + width/2, efe_mean, width, yerr=efe_sem,
                    label='Avg EFE', color='red', alpha=0.6, capsize=5)
-            ax7.set_title('Average Free Energy Components', pad=20, fontweight='bold')
+            ax7.set_title('Average Energy Components', pad=20, fontweight='bold')
             ax7.set_xticks(x)
             ax7.set_xticklabels(['Low/Decrease', 'Medium/Stay', 'High/Increase'])
             ax7.legend(title='Components', title_fontsize=12)
             
-            plt.suptitle('Free Energy Analysis Dashboard', 
+            plt.suptitle('State Energy and Expected Free Energy Analysis Dashboard', 
                         fontsize=24, fontweight='bold', y=1.02)
             fig.set_constrained_layout(True)
             
@@ -998,7 +1007,7 @@ class ActiveInferenceVisualizer:
         return fig
 
     def plot_value_components(self, save_dir: Path = None):
-        """Plot epistemic and pragmatic value components analysis."""
+        """Plot state entropy change and pragmatic value components analysis."""
         try:
             data = self._extract_demo_data()
             steps = data["steps"]
@@ -1009,14 +1018,14 @@ class ActiveInferenceVisualizer:
             
             # Convert and validate value data
             try:
-                epistemic_values = data["epistemic_values"]
+                state_entropy_change = data["state_entropy_change"]
                 pragmatic_values = data["pragmatic_values"]
                 
-                if epistemic_values.size == 0 or pragmatic_values.size == 0:
+                if state_entropy_change.size == 0 or pragmatic_values.size == 0:
                     logger.warning("Empty value arrays found")
                     return None
                     
-                if len(epistemic_values.shape) != 2 or len(pragmatic_values.shape) != 2:
+                if len(state_entropy_change.shape) != 2 or len(pragmatic_values.shape) != 2:
                     logger.warning("Invalid value array shapes")
                     return None
                     
@@ -1033,15 +1042,15 @@ class ActiveInferenceVisualizer:
             colors = ['#f1c40f', '#9b59b6', '#1abc9c']  # Yellow, Purple, Turquoise
             
             try:
-                # 1. Epistemic Values by Action
+                # 1. State Entropy Change by Action
                 ax1 = fig.add_subplot(gs[0, 0])
-                for i in range(epistemic_values.shape[1]):
-                    ax1.plot(steps, epistemic_values[:, i], 
+                for i in range(state_entropy_change.shape[1]):
+                    ax1.plot(steps, state_entropy_change[:, i], 
                             label=actions[i], color=colors[i],
                             marker='o', markersize=4, linewidth=2)
-                ax1.set_title('Epistemic Value by Action', pad=20)
+                ax1.set_title('State Entropy Change by Action', pad=20)
                 ax1.set_xlabel('Time Step')
-                ax1.set_ylabel('Epistemic Value')
+                ax1.set_ylabel('State Entropy Change')
                 ax1.legend(title='Actions')
                 
                 # 2. Pragmatic Values by Action
@@ -1055,9 +1064,9 @@ class ActiveInferenceVisualizer:
                 ax2.set_ylabel('Pragmatic Value')
                 ax2.legend(title='Actions')
                 
-                # 3. Total Values (Epistemic + Pragmatic)
+                # 3. Total Values (State Entropy Change + Pragmatic)
                 ax3 = fig.add_subplot(gs[1, 0])
-                total_values = -epistemic_values + pragmatic_values  # Same combination as in G
+                total_values = -state_entropy_change + pragmatic_values  # Same combination as in G
                 for i in range(total_values.shape[1]):
                     ax3.plot(steps, total_values[:, i], 
                             label=actions[i], color=colors[i],
@@ -1070,14 +1079,14 @@ class ActiveInferenceVisualizer:
                 # 4. Value Component Ratios
                 ax4 = fig.add_subplot(gs[1, 1])
                 eps = 1e-10  # Small constant to avoid division by zero
-                ratios = np.abs(epistemic_values) / (np.abs(epistemic_values) + np.abs(pragmatic_values) + eps)
+                ratios = np.abs(state_entropy_change) / (np.abs(state_entropy_change) + np.abs(pragmatic_values) + eps)
                 for i in range(ratios.shape[1]):
                     ax4.plot(steps, ratios[:, i], 
                             label=actions[i], color=colors[i],
                             marker='o', markersize=4, linewidth=2)
-                ax4.set_title('Epistemic/Pragmatic Value Ratio', pad=20)
+                ax4.set_title('State Entropy Change/Pragmatic Value Ratio', pad=20)
                 ax4.set_xlabel('Time Step')
-                ax4.set_ylabel('Epistemic Value Ratio')
+                ax4.set_ylabel('State Entropy Change Ratio')
                 ax4.legend(title='Actions')
                 
                 # 5. Average Values Comparison
@@ -1085,10 +1094,10 @@ class ActiveInferenceVisualizer:
                 x = np.arange(len(actions))
                 width = 0.35
                 
-                avg_epistemic = np.mean(epistemic_values, axis=0)
+                avg_entropy_change = np.mean(state_entropy_change, axis=0)
                 avg_pragmatic = np.mean(pragmatic_values, axis=0)
                 
-                ax5.bar(x - width/2, avg_epistemic, width, label='Avg Epistemic', color='blue', alpha=0.6)
+                ax5.bar(x - width/2, avg_entropy_change, width, label='Avg State Entropy Change', color='blue', alpha=0.6)
                 ax5.bar(x + width/2, avg_pragmatic, width, label='Avg Pragmatic', color='red', alpha=0.6)
                 ax5.set_title('Average Value Components by Action', pad=20)
                 ax5.set_xticks(x)
@@ -1162,23 +1171,22 @@ class ActiveInferenceVisualizer:
             ax2.legend(title='Actions', title_fontsize=12)
             ax2.set_ylim(-0.05, 1.05)  # Add padding to y-axis
             
-            # 3. Free Energies with enhanced styling
+            # 3. State Energy with enhanced styling
             ax3 = fig.add_subplot(gs[1, 0])
-            free_energies = data["free_energies"]
-            vfe = np.array([fe["variational"] for fe in free_energies])
-            for i in range(vfe.shape[1]):
-                ax3.plot(steps, vfe[:, i], 
+            state_energy = np.asarray(data["state_energies"])
+            for i in range(state_energy.shape[1]):
+                ax3.plot(steps, state_energy[:, i], 
                         label=states[i], 
                         color=state_colors[i],
                         marker='o', markersize=6, linewidth=2)
-            ax3.set_title('Variational Free Energy', pad=20, fontweight='bold')
+            ax3.set_title('State Energy', pad=20, fontweight='bold')
             ax3.set_xlabel('Time Step')
-            ax3.set_ylabel('Free Energy')
+            ax3.set_ylabel('State Energy (-ln joint)')
             ax3.legend(title='States', title_fontsize=12)
             
             # 4. Expected Free Energy with enhanced styling
             ax4 = fig.add_subplot(gs[1, 1])
-            efe = np.array([fe["expected"] for fe in free_energies])
+            efe = np.asarray(data["expected_free_energies"])
             for i in range(efe.shape[1]):
                 ax4.plot(steps, efe[:, i], 
                         label=actions[i], 
@@ -1186,7 +1194,7 @@ class ActiveInferenceVisualizer:
                         marker='o', markersize=6, linewidth=2)
             ax4.set_title('Expected Free Energy', pad=20, fontweight='bold')
             ax4.set_xlabel('Time Step')
-            ax4.set_ylabel('Free Energy')
+            ax4.set_ylabel('Expected Free Energy')
             ax4.legend(title='Actions', title_fontsize=12)
             
             # 5. State-Action Heatmap with enhanced styling
@@ -1258,7 +1266,7 @@ class ActiveInferenceVisualizer:
                 return None
             
             # Get required data
-            epistemic_values = data["epistemic_values"]
+            state_entropy_change = data["state_entropy_change"]
             pragmatic_values = data["pragmatic_values"]
             policy_posteriors = data["policy_posteriors"]
             policy_priors = data["policy_priors"]
@@ -1274,16 +1282,16 @@ class ActiveInferenceVisualizer:
             actions_list = ['Decrease', 'Stay', 'Increase']
             cmap = plt.cm.viridis
             
-            # 1. Epistemic vs Pragmatic Value Scatter with Time Evolution
+            # 1. State Entropy Change vs Pragmatic Value Scatter with Time Evolution
             ax1 = fig.add_subplot(gs[0, 0])
             for i in range(len(actions_list)):
                 mask = actions == i
-                scatter = ax1.scatter(epistemic_values[mask, i], pragmatic_values[mask, i],
+                scatter = ax1.scatter(state_entropy_change[mask, i], pragmatic_values[mask, i],
                                     c=steps[mask], cmap=cmap, label=actions_list[i],
                                     alpha=0.7, s=100)
-            ax1.set_xlabel('Epistemic Value')
+            ax1.set_xlabel('State Entropy Change')
             ax1.set_ylabel('Pragmatic Value')
-            ax1.set_title('Epistemic vs Pragmatic Values by Action', pad=20, fontweight='bold')
+            ax1.set_title('State Entropy Change vs Pragmatic Values by Action', pad=20, fontweight='bold')
             ax1.legend(title='Selected Action', title_fontsize=12)
             plt.colorbar(scatter, ax=ax1, label='Time Step')
             
@@ -1305,11 +1313,11 @@ class ActiveInferenceVisualizer:
             
             # 3. Exploration-Exploitation Balance
             ax3 = fig.add_subplot(gs[1, :])
-            window_size = 10
+            window_size = min(10, len(steps))
             eps = 1e-10
             
             # Compute smoothed ratios
-            exploration_ratio = np.abs(epistemic_values).mean(axis=1)
+            exploration_ratio = np.abs(state_entropy_change).mean(axis=1)
             exploitation_ratio = np.abs(pragmatic_values).mean(axis=1)
             total = exploration_ratio + exploitation_ratio + eps
             exploration_ratio /= total
@@ -1325,17 +1333,17 @@ class ActiveInferenceVisualizer:
             
             # Create stacked area plot
             ax3.fill_between(plot_steps, 0, smooth_explore, 
-                           color='blue', alpha=0.3, label='Exploration')
+                           color='blue', alpha=0.3, label='Entropy Change')
             ax3.fill_between(plot_steps, smooth_explore, 
                            smooth_explore + smooth_exploit,
-                           color='red', alpha=0.3, label='Exploitation')
+                           color='red', alpha=0.3, label='Pragmatic')
             
             ax3.plot(plot_steps, smooth_explore, 'b-', linewidth=2)
             ax3.plot(plot_steps, smooth_exploit, 'r-', linewidth=2)
             
             ax3.set_xlabel('Time Step')
             ax3.set_ylabel('Ratio')
-            ax3.set_title(f'Exploration-Exploitation Balance ({window_size}-step moving average)', 
+            ax3.set_title(f'Entropy Change-Pragmatic Balance ({window_size}-step moving average)', 
                          pad=20, fontweight='bold')
             ax3.legend(title='Components', title_fontsize=12)
             
@@ -1355,7 +1363,6 @@ class ActiveInferenceVisualizer:
             
             # 5. Temporal Action Preference
             ax5 = fig.add_subplot(gs[2, 1])
-            window_size = 10
             action_prefs = np.zeros((len(steps) - window_size + 1, len(actions_list)))
             
             for i in range(len(steps) - window_size + 1):
@@ -1373,7 +1380,7 @@ class ActiveInferenceVisualizer:
             ax5.set_ylabel('Action Preference')
             ax5.legend(title='Actions', title_fontsize=12)
             
-            plt.suptitle('Exploration-Exploitation Analysis Dashboard', 
+            plt.suptitle('Entropy Change-Pragmatic Analysis Dashboard', 
                         fontsize=24, fontweight='bold', y=1.02)
             fig.set_constrained_layout(True)
             
@@ -1404,7 +1411,7 @@ class ActiveInferenceVisualizer:
             policy_priors = data["policy_priors"]
             actions = data["actions"]
             observations = data["observations"]
-            epistemic_values = data["epistemic_values"]
+            state_entropy_change = data["state_entropy_change"]
             pragmatic_values = data["pragmatic_values"]
             
             # Create figure
@@ -1465,7 +1472,7 @@ class ActiveInferenceVisualizer:
             ax4 = fig.add_subplot(gs[2, 0])
             selected_total_values = np.zeros(len(steps))
             for i, (step, action) in enumerate(zip(steps, actions)):
-                selected_total_values[i] = -epistemic_values[i, action] + pragmatic_values[i, action]
+                selected_total_values[i] = -state_entropy_change[i, action] + pragmatic_values[i, action]
             
             # Plot total value of selected actions
             ax4.plot(steps, selected_total_values, 'g-', linewidth=2, label='Selected Action Value')
@@ -1484,7 +1491,7 @@ class ActiveInferenceVisualizer:
             ax5 = fig.add_subplot(gs[2, 1])
             # Compute value differences between best and second-best actions
             value_diffs = []
-            total_values = -epistemic_values + pragmatic_values
+            total_values = -state_entropy_change + pragmatic_values
             for values in total_values:
                 sorted_values = np.sort(values)
                 value_diffs.append(sorted_values[-1] - sorted_values[-2])
@@ -1523,7 +1530,7 @@ class ActiveInferenceVisualizer:
             
             # 7. Temporal Action Preference
             ax7 = fig.add_subplot(gs[4, :])
-            window_size = 10
+            window_size = min(10, len(steps))
             action_prefs = np.zeros((len(steps) - window_size + 1, len(actions_list)))
             
             for i in range(len(steps) - window_size + 1):

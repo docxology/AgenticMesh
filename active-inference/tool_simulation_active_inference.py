@@ -125,10 +125,8 @@ async def run_demo(n_steps: int = 50):
                         "prior": [f"{p:.3f}" for p in agent_result["belief_prior"]],
                         "posterior": [f"{p:.3f}" for p in agent_result["belief_posterior"]]
                     },
-                    "free_energy": {
-                        "variational": [f"{f:.3f}" for f in agent_result["variational_free_energy"]],
-                        "expected": [f"{g:.3f}" for g in agent_result["expected_free_energy"]]
-                    },
+                    "state_energy": [f"{e:.3f}" for e in agent_result["state_energy"]],
+                    "expected_free_energy": [f"{g:.3f}" for g in agent_result["expected_free_energy"]],
                     "policy": {
                         "prior": [f"{p:.3f}" for p in agent_result["policy_prior"]],
                         "posterior": [f"{p:.3f}" for p in agent_result["policy_posterior"]]
@@ -190,7 +188,7 @@ async def run_demo(n_steps: int = 50):
                 "history": {
                     "belief_history": [[f"{p:.3f}" for p in b] for b in agent_result["history"]["belief_history"]],
                     "action_history": [env.actions[a] for a in agent_result["history"]["action_history"]],
-                    "free_energy_history": [f"{f:.3f}" for f in agent_result["history"]["free_energy_history"]],
+                    "state_energy_history": [f"{e:.3f}" for e in agent_result["history"]["state_energy_history"]],
                     "policy_prior_history": [[f"{p:.3f}" for p in pp] for pp in agent_result["history"]["policy_prior_history"]]
                 }
             }
