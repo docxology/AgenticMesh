@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -215,14 +216,14 @@ async def run_demo(n_steps: int = 50):
         })
         raise
 
-if __name__ == "__main__":
-    # Set up logging
-    logger = setup_logging()
-    
+def main(log_dir: str = "logs", n_steps: int = 50) -> int:
+    """Run the simulation CLI and return a process exit status."""
+    logger = setup_logging(log_dir)
+
     try:
-        asyncio.run(run_demo())
+        asyncio.run(run_demo(n_steps=n_steps))
     except KeyboardInterrupt:
-        pass  # Already handled in run_demo
+        return 0  # Already handled in run_demo
     except Exception as e:
         logger.error("Fatal error", extra={
             "json_data": {
@@ -230,4 +231,10 @@ if __name__ == "__main__":
                 "error": str(e),
                 "error_type": type(e).__name__
             }
-        }) 
+        })
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

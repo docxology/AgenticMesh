@@ -44,9 +44,11 @@ and [local verification](docs/verification.md) for reproducible checks.
 
 - New tools implement `ToolComponent` and nothing else. Do not invent a second
   dispatch mechanism; `async execute(iid, parameters)` is the entry point.
-- The existing `MathTool` evaluates Python expressions. Only pass trusted
-  arithmetic to it. The documented [backlog](docs/backlog.md) tracks a
-  narrower evaluator.
+- The `MathTool` evaluates arithmetic through a restricted AST evaluator that
+  allows numeric literals, arithmetic operators, and whitelisted `math`
+  constants and functions. It does not use `eval`. Attribute access outside
+  that whitelist, imports, comprehensions, and arbitrary calls raise
+  `ValueError`.
 - The committed `logs/` and `visualizations/` trees are sample output, not
   fixtures. Regenerating them is expected; deleting them removes the only
   example of what a run produces.

@@ -20,8 +20,10 @@ class ActiveInferenceUtils:
         try:
             with open(config_path) as f:
                 config = yaml.safe_load(f)
-                ActiveInferenceUtils.validate_configuration(config)
-                return config
+            if not isinstance(config, dict):
+                raise ValueError("Configuration must be a YAML mapping")
+            ActiveInferenceUtils.validate_configuration(config)
+            return config
         except Exception as e:
             logger.error(f"Configuration loading failed: {e}")
             raise
@@ -33,7 +35,7 @@ class ActiveInferenceUtils:
         for section in required_sections:
             if section not in config:
                 raise ValueError(f"Missing configuration section: {section}")
-        
+
         # Validate model dimensions
         model = config.get('model', {})
         dimensions = model.get('dimensions', {})
@@ -41,34 +43,85 @@ class ActiveInferenceUtils:
             if dim not in dimensions or not isinstance(dimensions[dim], int) or dimensions[dim] <= 0:
                 raise ValueError(f"Invalid {dim} in configuration")
 
+        ActiveInferenceUtils.parameters_from_configuration(config)
+
+    @staticmethod
+    def parameters_from_configuration(config: Dict) -> Dict:
+        """Extract validated agent parameters from a loaded configuration."""
+        model = config.get('model', {})
+        dimensions = model.get('dimensions', {})
+        parameters = {
+            'n_states': dimensions['n_states'],
+            'n_observations': dimensions['n_observations'],
+            'n_actions': dimensions['n_actions'],
+            'likelihood_matrix': np.asarray(model['likelihood_matrix'], dtype=float),
+            'transition_matrix': np.stack(
+                [np.asarray(matrix, dtype=float) for matrix in model['transition_matrix']],
+                axis=2,
+            ),
+            'preferences': np.asarray(model['preferences'], dtype=float),
+            'initial_beliefs': np.asarray(model['initial_beliefs'], dtype=float),
+        }
+        if 'initial_habits' in model:
+            parameters['habit_matrix'] = np.asarray(model['initial_habits'], dtype=float)
+        ActiveInferenceUtils.validate_matrices(parameters, dimensions)
+        return parameters
+
     @staticmethod
     def validate_matrices(matrices: Dict[str, np.ndarray], dimensions: Dict[str, int]) -> None:
-        """Validate matrix shapes and probability distributions"""
+        """Validate matrix shapes and probability distributions.
+
+        ``transition_matrix`` uses the runtime layout
+        ``B[next_state, current_state, action]``, so each column over the
+        next-state axis must sum to one.
+        """
         n_states = dimensions['n_states']
         n_observations = dimensions['n_observations']
         n_actions = dimensions['n_actions']
-        
-        # Check likelihood matrix
-        if matrices['likelihood'].shape != (n_observations, n_states):
-            raise ValueError(f"Invalid likelihood matrix shape: {matrices['likelihood'].shape}")
-        if not np.allclose(matrices['likelihood'].sum(axis=0), 1):
+
+        # Check likelihood matrix P(o|s): columns over states sum to 1
+        likelihood = np.asarray(matrices['likelihood_matrix'], dtype=float)
+        if likelihood.shape != (n_observations, n_states):
+            raise ValueError(f"Invalid likelihood matrix shape: {likelihood.shape}")
+        if not np.all(np.isfinite(likelihood)) or np.any(likelihood < 0):
+            raise ValueError("Likelihood matrix must contain finite non-negative values")
+        if not np.allclose(likelihood.sum(axis=0), 1):
             raise ValueError("Likelihood matrix columns must sum to 1")
-        
-        # Check transition matrix
-        if matrices['transition'].shape != (n_states, n_states, n_actions):
-            raise ValueError(f"Invalid transition matrix shape: {matrices['transition'].shape}")
-        if not np.allclose(matrices['transition'].sum(axis=1), 1):
-            raise ValueError("Transition matrix must sum to 1 along second dimension")
+
+        # Check transition matrix B[next_state, current_state, action]
+        transition = np.asarray(matrices['transition_matrix'], dtype=float)
+        if transition.shape != (n_states, n_states, n_actions):
+            raise ValueError(f"Invalid transition matrix shape: {transition.shape}")
+        if not np.all(np.isfinite(transition)) or np.any(transition < 0):
+            raise ValueError("Transition matrix must contain finite non-negative values")
+        if not np.allclose(transition.sum(axis=0), 1):
+            raise ValueError("Transition matrix columns over the next-state axis must sum to 1")
 
         # Check preferences
-        if matrices['preferences'].shape != (n_observations,):
-            raise ValueError(f"Invalid preferences shape: {matrices['preferences'].shape}")
-        
+        preferences = np.asarray(matrices['preferences'], dtype=float)
+        if preferences.shape != (n_observations,):
+            raise ValueError(f"Invalid preferences shape: {preferences.shape}")
+        if not np.all(np.isfinite(preferences)):
+            raise ValueError("Preferences must contain finite values")
+
         # Check initial beliefs
-        if matrices['initial_beliefs'].shape != (n_states,):
-            raise ValueError(f"Invalid initial beliefs shape: {matrices['initial_beliefs'].shape}")
-        if not np.isclose(matrices['initial_beliefs'].sum(), 1):
+        initial_beliefs = np.asarray(matrices['initial_beliefs'], dtype=float)
+        if initial_beliefs.shape != (n_states,):
+            raise ValueError(f"Invalid initial beliefs shape: {initial_beliefs.shape}")
+        if not np.all(np.isfinite(initial_beliefs)) or np.any(initial_beliefs < 0):
+            raise ValueError("Initial beliefs must contain finite non-negative values")
+        if not np.isclose(initial_beliefs.sum(), 1):
             raise ValueError("Initial beliefs must sum to 1")
+
+        # Check optional habit matrix
+        if 'habit_matrix' in matrices:
+            habits = np.asarray(matrices['habit_matrix'], dtype=float)
+            if habits.shape != (n_actions,):
+                raise ValueError(f"Invalid habit matrix shape: {habits.shape}")
+            if not np.all(np.isfinite(habits)) or np.any(habits < 0):
+                raise ValueError("Habit matrix must contain finite non-negative values")
+            if habits.sum() <= 0:
+                raise ValueError("Habit matrix must have a positive sum")
 
     @staticmethod
     def initialize_logging(config: Dict) -> None:

@@ -9,6 +9,8 @@ describe expected values. Tools apply their own validation and behavior.
 
 `MathTool` takes an expression and returns the result in a dictionary with a
 completion status. The arithmetic check supplies a fixed literal and asserts
-the returned value. The example uses Python evaluation and accepts trusted
-arithmetic only. The interface itself provides neither input isolation nor an
-authorization mechanism.
+the returned value. The evaluator parses the expression into an AST and permits
+only numeric literals, arithmetic operators, and whitelisted `math` functions
+and constants; attribute access outside that whitelist, imports, and arbitrary
+calls raise `ValueError`. The interface itself provides no authorization
+mechanism.
