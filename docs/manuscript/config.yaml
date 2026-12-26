@@ -1,4 +1,5 @@
 paper:
+  version: "0.1.0"
   title: "AgenticMesh: An Asynchronous Tool Contract and a Discrete Active Inference Example"
 
 authors:
@@ -26,3 +27,14 @@ render:
     slides: false
     docx: false
     epub: false
+files:
+  - 00_abstract.md
+  - 01_introduction.md
+  - 01_tool_contract.md
+  - 02_methods.md
+  - 02_model.md
+  - 03_evidence.md
+  - 03_results.md
+  - 04_discussion.md
+  - 04_limits.md
+  - 99_references.md
