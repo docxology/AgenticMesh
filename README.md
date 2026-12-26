@@ -15,3 +15,8 @@ trusted expressions, and the Active Inference demo acts within its local
 simulated environment.
 
 Cite the software using [CITATION.cff](CITATION.cff).
+
+## Repository standard
+
+- License: see [LICENSE](LICENSE).
+- Tests: run the repository test suite (`python -m pytest -q`).
