@@ -19,4 +19,8 @@ Cite the software using [CITATION.cff](CITATION.cff).
 ## Repository standard
 
 - License: see [LICENSE](LICENSE).
-- Tests: run the repository test suite (`python -m pytest -q`).
+- Install/run: `uv sync --locked --extra dev`, then `uv run --no-sync pytest -q`.
+- Tests: run the repository test suite (`uv run --no-sync pytest -q`).
+
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.

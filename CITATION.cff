@@ -10,3 +10,4 @@ repository-code: "https://github.com/docxology/AgenticMesh"
 abstract: "Tool-component framework for an Active Inference agentic mesh — an abstract async ToolComponent interface with typed metadata, parameter and return-value dataclasses, plus two worked tools: a trusted-input arithmetic example and a discrete-POMDP Active Inference agent (A/B/C/D/E matrices, variational free energy, habit learning) with matplotlib diagnostics."
 license: MIT
 version: "0.1.0"
+date-released: "2026-12-26"

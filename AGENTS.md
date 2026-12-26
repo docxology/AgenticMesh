@@ -16,8 +16,9 @@ Two layers, deliberately small:
    Inference agent (A/B/C/D/E matrices, variational free energy, habit learning)
    exposed as tools, with matplotlib diagnostics.
 
-There is no packaging metadata and no installer. Modules are imported from the
-repository root, so run and import from here, not from a parent directory.
+The project declares dependencies and Python metadata in `pyproject.toml` with a
+tracked `uv.lock`. Run commands from the repository root with
+`uv sync --locked --extra dev`; the flat root modules remain importable from here.
 
 ## Layout
 

@@ -1,5 +1,8 @@
+manuscript_dir: docs/manuscript
+
 paper:
   version: "0.1.0"
+  date: "2026-12-26"
   title: "AgenticMesh: An Asynchronous Tool Contract and a Discrete Active Inference Example"
 
 authors:
@@ -9,6 +12,7 @@ authors:
 publication:
   github_repository: docxology/AgenticMesh
   repository_url: https://github.com/docxology/AgenticMesh
+  release_status: "unreleased"
 
 metadata:
   language: en

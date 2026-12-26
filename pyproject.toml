@@ -1,6 +1,35 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "compliance-agenticmesh"
+name = "agentic-mesh"
 version = "0.1.0"
 description = "Two layers: a small, explicit contract for tools that an agent can call, and a worked Active Inference agent built on top of it."
-requires-python = ">=3.11"
-dependencies = []
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.4",
+    "scipy>=1.18.1",
+    "pandas>=3.1.0",
+    "matplotlib>=3.11.2",
+    "seaborn>=0.13.2",
+    "networkx>=3.7",
+    "pyyaml>=6.0.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[tool.setuptools]
+py-modules = ["models", "tool", "tool_component"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
