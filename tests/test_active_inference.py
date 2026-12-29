@@ -23,6 +23,44 @@ def default_parameters():
     return ActiveInferenceUtils.parameters_from_configuration(config)
 
 
+class AgentInputTests(unittest.TestCase):
+    def test_invalid_observations_leave_the_agent_unchanged(self):
+        agent = ActiveInferenceTool()
+        for observation in (True, False, np.bool_(True), 1.0, 1.5, "1", None, -1, 3):
+            with self.subTest(observation=observation), self.assertRaises(ValueError):
+                asyncio.run(agent.execute("invalid", {"observation": observation}))
+        with self.assertRaises(KeyError):
+            asyncio.run(agent.execute("missing", {}))
+        self.assertIsNone(agent.prev_action)
+        self.assertEqual(agent.action_history, [])
+        self.assertEqual(len(agent.belief_history), 1)
+        self.assertEqual(len(agent.policy_prior_history), 1)
+        np.testing.assert_array_equal(agent.beliefs, agent.D)
+
+    def test_integer_scalars_are_returned_as_python_integers(self):
+        agent = ActiveInferenceTool()
+        result = asyncio.run(agent.execute("integer", {"observation": np.int64(1)}))
+        self.assertIs(type(result["observation"]), int)
+        self.assertEqual(result["observation"], 1)
+        self.assertEqual(agent.action_mapping, ["Decrease", "Stay", "Increase"])
+        self.assertEqual(result["selected_action_name"], agent.action_mapping[result["selected_action"]])
+
+    def test_action_labels_follow_each_model_size(self):
+        agent = ActiveInferenceTool()
+        for count in (2, 4):
+            with self.subTest(count=count):
+                parameters = default_parameters()
+                parameters["n_actions"] = count
+                parameters["transition_matrix"] = np.stack([np.eye(3)] * count, axis=2)
+                parameters.pop("habit_matrix")
+                agent._initialize_model(parameters)
+                expected = [f"Action {index}" for index in range(count)]
+                self.assertEqual(agent.action_mapping, expected)
+                result = asyncio.run(agent.execute("other-size", {"observation": 0}))
+                self.assertEqual(result["selected_action_name"], expected[result["selected_action"]])
+                self.assertEqual(len(result["policy_posterior"]), count)
+
+
 class HabitMatrixTests(unittest.TestCase):
     def test_omitted_habits_default_to_uniform(self):
         agent = ActiveInferenceTool()

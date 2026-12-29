@@ -55,6 +55,14 @@ outside that whitelist, imports, comprehensions, lambdas, and arbitrary calls
 raise `ValueError`. Tool metadata does not provide an execution security
 boundary; callers should still validate the inputs they forward.
 
+The evaluator accepts up to 1,024 characters, 128 syntax tree nodes and
+a depth of 32 from the expression root. Every operand and intermediate
+result must be a finite real number. Integers are limited to 4,096 bits
+and the absolute exponent of `**` or `math.pow` to 4,096. Arguments to
+`math.factorial`, `math.perm` and `math.comb` must be integers from 0 to 512.
+Exceeding a limit raises `ValueError`. These checks bound arithmetic work
+in the local example. They do not provide process isolation or a timeout.
+
 Run this example from the repository root. It uses the standard library.
 
 ```python
