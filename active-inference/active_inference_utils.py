@@ -62,10 +62,24 @@ class ActiveInferenceUtils:
             'preferences': np.asarray(model['preferences'], dtype=float),
             'initial_beliefs': np.asarray(model['initial_beliefs'], dtype=float),
         }
+        if "action_names" in model:
+            ActiveInferenceUtils.validate_action_names(model["action_names"], dimensions["n_actions"])
+            parameters["action_names"] = list(model["action_names"])
         if 'initial_habits' in model:
             parameters['habit_matrix'] = np.asarray(model['initial_habits'], dtype=float)
         ActiveInferenceUtils.validate_matrices(parameters, dimensions)
         return parameters
+
+    @staticmethod
+    def validate_action_names(names: object, n_actions: int) -> None:
+        """Require one unambiguous name for each transition matrix."""
+        if (
+            not isinstance(names, list)
+            or len(names) != n_actions
+            or any(not isinstance(name, str) or not name.strip() for name in names)
+            or len(set(names)) != n_actions
+        ):
+            raise ValueError("action_names must contain one distinct nonblank string per action")
 
     @staticmethod
     def validate_matrices(matrices: Dict[str, np.ndarray], dimensions: Dict[str, int]) -> None:

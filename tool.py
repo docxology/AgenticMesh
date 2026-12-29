@@ -12,6 +12,16 @@ import models
 logger = logging.getLogger(__name__)
 
 
+# Bound parsing, traversal and numeric growth independently. The factorial of
+# 512 fits within the integer budget, as do the corresponding permutations.
+_MAX_EXPRESSION_LENGTH = 1024
+_MAX_NODES = 128
+_MAX_DEPTH = 32
+_MAX_INTEGER_BITS = 4096
+_MAX_EXPONENT = 4096
+_MAX_COUNT = 512
+
+
 _BINARY_OPERATORS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -29,8 +39,6 @@ _UNARY_OPERATORS = {
 
 _MATH_CONSTANTS = {
     "e": math.e,
-    "inf": math.inf,
-    "nan": math.nan,
     "pi": math.pi,
     "tau": math.tau,
 }
@@ -81,29 +89,79 @@ _MATH_FUNCTIONS = {
 }
 
 
-def _evaluate_node(node: ast.AST) -> int | float:
-    if isinstance(node, ast.Expression):
-        return _evaluate_node(node.body)
+def _check_tree(tree: ast.AST) -> None:
+    """Check complexity before the recursive evaluator visits any operation."""
+    pending = [(tree, 0)]
+    count = 0
+    while pending:
+        node, depth = pending.pop()
+        count += 1
+        if count > _MAX_NODES or depth > _MAX_DEPTH:
+            raise ValueError("Arithmetic expression is too complex")
+        pending.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
 
+
+def _checked_number(value: object) -> int | float:
+    """Only bounded real numbers may become operands of another operation."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Expected a real number")
+    if isinstance(value, int):
+        if value.bit_length() > _MAX_INTEGER_BITS:
+            raise ValueError("Integer exceeds the bit limit")
+    elif not math.isfinite(value):
+        raise ValueError("Expected a finite number")
+    return value
+
+
+def _check_power(base: int | float, exponent: int | float) -> None:
+    """Reject large exponents and clearly oversized integer powers up front."""
+    if abs(exponent) > _MAX_EXPONENT:
+        raise ValueError("Exponent exceeds the limit")
+    if isinstance(base, int) and isinstance(exponent, int) and exponent > 0:
+        # A b-bit magnitude is at least 2**(b-1). The exact result is
+        # checked again because this lower bound can underestimate its size.
+        if (base.bit_length() - 1) * exponent >= _MAX_INTEGER_BITS:
+            raise ValueError("Power exceeds the integer bit limit")
+
+
+def _call_math(name: str, arguments: list[int | float]) -> int | float:
+    """Apply function-specific budgets before invoking an allowed function."""
+    if name in {"factorial", "comb", "perm"}:
+        if any(not isinstance(arg, int) or not 0 <= arg <= _MAX_COUNT for arg in arguments):
+            raise ValueError(f"math.{name} requires integer arguments from 0 to {_MAX_COUNT}")
+    if name == "pow" and len(arguments) == 2:
+        _check_power(arguments[0], arguments[1])
+    if name == "lcm":
+        # Bound every intermediate product of this variadic operation.
+        result = 1
+        for arg in arguments:
+            if not isinstance(arg, int):
+                raise ValueError("math.lcm requires integer arguments")
+            result = math.lcm(result, arg)
+            _checked_number(result)
+        return result
+    return _checked_number(_MATH_FUNCTIONS[name](*arguments))
+
+
+def _evaluate_node(node: ast.AST) -> int | float:
     if isinstance(node, ast.Constant):
-        if isinstance(node.value, bool) or not isinstance(node.value, (int, float)):
-            raise ValueError(f"Unsupported literal: {node.value!r}")
-        return node.value
+        return _checked_number(node.value)
 
     if isinstance(node, ast.BinOp):
         operation = _BINARY_OPERATORS.get(type(node.op))
         if operation is None:
             raise ValueError(f"Unsupported binary operator: {type(node.op).__name__}")
-        try:
-            return operation(_evaluate_node(node.left), _evaluate_node(node.right))
-        except (ArithmeticError, ValueError) as exc:
-            raise ValueError(f"Invalid arithmetic operation: {exc}") from exc
+        left = _evaluate_node(node.left)
+        right = _evaluate_node(node.right)
+        if isinstance(node.op, ast.Pow):
+            _check_power(left, right)
+        return _checked_number(operation(left, right))
 
     if isinstance(node, ast.UnaryOp):
         operation = _UNARY_OPERATORS.get(type(node.op))
         if operation is None:
             raise ValueError(f"Unsupported unary operator: {type(node.op).__name__}")
-        return operation(_evaluate_node(node.operand))
+        return _checked_number(operation(_evaluate_node(node.operand)))
 
     if isinstance(node, ast.Attribute):
         if (
@@ -111,7 +169,7 @@ def _evaluate_node(node: ast.AST) -> int | float:
             and node.value.id == "math"
             and node.attr in _MATH_CONSTANTS
         ):
-            return _MATH_CONSTANTS[node.attr]
+            return _checked_number(_MATH_CONSTANTS[node.attr])
         raise ValueError(f"Unsupported attribute access: {ast.unparse(node)}")
 
     if isinstance(node, ast.Call):
@@ -125,24 +183,21 @@ def _evaluate_node(node: ast.AST) -> int | float:
         if node.keywords:
             raise ValueError("Keyword arguments are not supported")
         arguments = [_evaluate_node(argument) for argument in node.args]
-        try:
-            return _MATH_FUNCTIONS[node.func.attr](*arguments)
-        except (ArithmeticError, TypeError, ValueError) as exc:
-            raise ValueError(f"Invalid math call: {exc}") from exc
+        return _call_math(node.func.attr, arguments)
 
     raise ValueError(f"Unsupported expression element: {type(node).__name__}")
 
 
 def evaluate_arithmetic(expression: str) -> int | float:
-    """Evaluate an arithmetic-only expression without executing Python code."""
+    """Evaluate bounded arithmetic or raise ValueError for invalid input."""
+    if not isinstance(expression, str) or len(expression) > _MAX_EXPRESSION_LENGTH:
+        raise ValueError(f"Expected an arithmetic string of at most {_MAX_EXPRESSION_LENGTH} characters")
     try:
         tree = ast.parse(expression, mode="eval")
-    except SyntaxError as exc:
-        raise ValueError(f"Invalid arithmetic expression: {exc}") from exc
-    result = _evaluate_node(tree)
-    if isinstance(result, bool) or not isinstance(result, (int, float)):
-        raise ValueError("Expression did not evaluate to a real number")
-    return result
+        _check_tree(tree)
+        return _evaluate_node(tree.body)
+    except (SyntaxError, ArithmeticError, TypeError, RecursionError, MemoryError) as exc:
+        raise ValueError("Invalid arithmetic expression") from exc
 
 
 class MathTool(ToolComponent):
@@ -194,34 +249,14 @@ class MathTool(ToolComponent):
 
     async def execute(self, iid: str, parameters: Dict[str, Any]) -> Any:
 
-        logger.info(f"Math tool iid:{iid} math tool with parameters: {parameters}")
-
-        # Extract the expression from parameters
         expression = parameters.get("expression")
-        if not expression:
+        if not isinstance(expression, str) or not expression:
             raise ValueError("No expression provided for evaluation")
 
-        # Evaluate the arithmetic expression with the restricted AST evaluator
         try:
             result = evaluate_arithmetic(expression)
         except ValueError:
-            logger.error(f"Failed to evaluate expression '{expression}'", exc_info=True)
+            logger.error("Math tool iid:%s rejected an expression", iid)
             raise
-        logger.debug(f"Result of the expression '{expression}': {result}")
-
-        output = {
-            "status": "COMPLETE",
-            "value": result
-        }
-        msg = (
-            "\n *********"
-            "\n *"
-            "\n * " + f"Tool: {self.tool_info.name}"
-            "\n * " + f"Math tool iid:{iid} math tool with parameters: {parameters}"
-            "\n * " + f"Output: {str(output)[:100] + '...' + f' (total length: {len(str(output))})' if len(str(output)) > 100 else str(output)}"
-            "\n *"
-            "\n *********"
-        )
-        logger.info(msg)
-        return output
-
+        logger.info("Math tool iid:%s completed", iid)
+        return {"status": "COMPLETE", "value": result}

@@ -45,16 +45,14 @@ class ActiveInferenceTool(ToolComponent):
     def __init__(self, config_path: Optional[str] = None):
         self._tool_info = models.ToolInfoModel(
             name="tool.active_inference",
-            purpose="Performs Active Inference for three-state environment",
-            description="Implements Active Inference framework for belief updating and action selection in a three-state environment",
+            purpose="Performs Active Inference for a discrete environment",
+            description="Updates beliefs and selects actions for the configured discrete model",
             module="tools.brodagroupsoftware.active_inference.tool"
         )
 
         self._tool_parameters = {}
         self._load_parameters()
 
-        # Action mapping
-        self.action_mapping = ["Decrease", "Stay", "Increase"]
         self.monitoring_enabled = True
 
         configuration_path = config_path or str(DEFAULT_CONFIG_PATH)
@@ -88,6 +86,9 @@ class ActiveInferenceTool(ToolComponent):
             value = parameters[dim]
             if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value <= 0:
                 raise ValueError(f"Invalid dimension for {dim}: {value}")
+
+        if "action_names" in parameters:
+            ActiveInferenceUtils.validate_action_names(parameters["action_names"], parameters["n_actions"])
 
         # Validate probability distributions
         matrices = {
@@ -127,7 +128,7 @@ class ActiveInferenceTool(ToolComponent):
         observation = models.ToolParameterModel(
             name="observation",
             type="integer",
-            description="Current observation index (0=Low, 1=Medium, 2=High)",
+            description="Zero-based integer observation index for the configured model",
             required=True
         )
         self.add_parameter(observation)
@@ -140,6 +141,12 @@ class ActiveInferenceTool(ToolComponent):
         self.n_states = parameters["n_states"]
         self.n_observations = parameters["n_observations"]
         self.n_actions = parameters["n_actions"]
+        if "action_names" in parameters:
+            self.action_mapping = list(parameters["action_names"])
+        elif self.n_actions == 3:
+            self.action_mapping = ["Decrease", "Stay", "Increase"]
+        else:
+            self.action_mapping = [f"Action {index}" for index in range(self.n_actions)]
         
         # Convert matrices to numpy arrays and ensure proper shapes
         self.A = np.array(parameters["likelihood_matrix"])
@@ -368,6 +375,7 @@ class ActiveInferenceTool(ToolComponent):
             properties={
                 "beliefs": {"type": "array", "description": "Current belief distribution over states"},
                 "selected_action": {"type": "integer", "description": "Selected action index"},
+                "selected_action_name": {"type": "string", "description": "Name of the selected action"},
                 "state_energy": {"type": "array", "description": "Per-state negative log-joint score"},
                 "expected_free_energy": {"type": "array", "description": "Expected free energy for each action"},
                 "policy_prior": {"type": "array", "description": "Current policy prior distribution"},
@@ -382,6 +390,9 @@ class ActiveInferenceTool(ToolComponent):
         """Execute one step of active inference."""
         try:
             observation = parameters["observation"]
+            if isinstance(observation, (bool, np.bool_)) or not isinstance(observation, (int, np.integer)):
+                raise ValueError("Observation must be an integer index")
+            observation = int(observation)
             if not 0 <= observation < self.n_observations:
                 raise ValueError(f"Invalid observation index: {observation}")
             

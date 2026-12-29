@@ -1,3 +1,4 @@
+import asyncio
 import sys
 import tempfile
 import unittest
@@ -55,6 +56,35 @@ class ConfigurationTests(unittest.TestCase):
         np.testing.assert_allclose(agent.C, [0.0, 5.0, 0.0])
         np.testing.assert_allclose(agent.E, [0.1, 0.1, 0.8])
         np.testing.assert_allclose(agent.policy_prior, [0.1, 0.1, 0.8])
+
+    def test_action_names_follow_yaml_transition_order(self):
+        config = ActiveInferenceUtils.load_configuration(str(CONFIG_PATH))
+        model = config["model"]
+        names = ["North", "East", "South", "West"]
+        model["dimensions"]["n_actions"] = len(names)
+        model["transition_matrix"] = [np.eye(3).tolist() for _ in names]
+        model["initial_habits"] = [1.0] * len(names)
+        model["action_names"] = names
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "agent.yaml"
+            path.write_text(yaml.safe_dump(config))
+            agent = ActiveInferenceTool(config_path=str(path))
+        self.assertEqual(agent.action_mapping, names)
+        result = asyncio.run(agent.execute("named", {"observation": 1}))
+        self.assertEqual(result["selected_action_name"], names[result["selected_action"]])
+
+    def test_invalid_action_names_are_rejected_before_model_changes(self):
+        config = ActiveInferenceUtils.load_configuration(str(CONFIG_PATH))
+        agent = ActiveInferenceTool()
+        params = ActiveInferenceUtils.parameters_from_configuration(config)
+        for names in ("abc", ["one"], ["a", "a", "b"], ["a", "b", " "], ["a", "b", 3]):
+            with self.subTest(names=names):
+                config["model"]["action_names"] = names
+                with self.assertRaisesRegex(ValueError, "action_names"):
+                    ActiveInferenceUtils.validate_configuration(config)
+                with self.assertRaisesRegex(ValueError, "action_names"):
+                    agent._initialize_model({**params, "action_names": names})
+                self.assertEqual(agent.action_mapping, ["Decrease", "Stay", "Increase"])
 
     def test_invalid_likelihood_orientation_is_rejected(self):
         config = ActiveInferenceUtils.load_configuration(str(CONFIG_PATH))
