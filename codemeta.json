@@ -3,7 +3,7 @@
   "@type": "SoftwareSourceCode",
   "name": "AgenticMesh",
   "description": "Two layers: a small, explicit contract for tools that an agent can call, and a worked Active Inference agent built on top of it.",
-  "version": "0.1.0",
+  "version": "2026.12.29",
   "license": "https://spdx.org/licenses/Apache-2.0",
   "codeRepository": "https://github.com/docxology/AgenticMesh",
   "author": [
