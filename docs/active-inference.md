@@ -52,6 +52,17 @@ the runtime model source. `ActiveInferenceUtils.load_configuration` validates
 the top-level `model`, `logging`, and `visualization` sections, and
 `ActiveInferenceTool()` loads the `model` matrices from that file.
 
+Pass a zero-based integer observation to `execute`. Boolean and floating-point
+values are rejected before belief updates. NumPy integer scalars are converted
+to Python integers.
+
+To name custom actions, set `model.action_names` to a list of distinct nonblank
+strings in the order of the transition matrices, one per action. Without this
+field the three-action model retains `Decrease`, `Stay` and `Increase`. Other
+sizes use `Action 0`, `Action 1` and so on. The bundled environment accepts
+only the three original names. Use a matching environment for a different
+action set.
+
 The [agent implementation](../active-inference/tool_active_inference.py)
 uses these runtime axes.
 
