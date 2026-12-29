@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentic-mesh"
-version = "0.1.0"
+version = "2026.12.29"
 description = "Two layers: a small, explicit contract for tools that an agent can call, and a worked Active Inference agent built on top of it."
 readme = "README.md"
 license = "MIT"
